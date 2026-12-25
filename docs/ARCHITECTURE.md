@@ -44,6 +44,13 @@ the event on clients, and effects, sound and HUD only listen.
 Projectiles are simulated on the server. Clients fly a visual copy from `projectile_spawned` until
 `projectile_ended`.
 
+## Arenas
+
+Seven arenas are listed in `Arena.ARENAS`. To add one, extend `Arena`, build it with `ArenaKit` (and `ArenaTerrain`
+for hilly ground) and add its line to that list; the lobby, tests and soak tool pick it up. Give it ramps in
+`tools/soak/drive.gd` too. A hazard's pose and stage depend only on the clock, so nothing about it is sent over the
+network. `danger()` tells bots where not to be, and `way_out()` leads them away from hazards too large to see the end of.
+
 ## Tests
 
 `godot --headless --path . --import` once after adding a `class_name`, then

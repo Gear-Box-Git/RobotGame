@@ -573,6 +573,11 @@ func _way_out(here: Vector3) -> Vector3:
 	var sliding := speed > 2.0 and _danger_at(here, velocity / speed, _stopping(speed) * 0.8 + _size * 0.5) > 0.9
 	if not sliding and _danger_at(here, Vector3.ZERO, 0.0) < 0.5:
 		return Vector3.ZERO
+	if is_instance_valid(_arena):
+		var known := _arena.way_out(here)
+		if known != Vector3.ZERO:
+			_last_way = known
+			return known
 	var best := Vector3.ZERO
 	var best_score := INF
 	for i in DIRECTIONS:
