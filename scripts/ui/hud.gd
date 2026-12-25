@@ -45,6 +45,7 @@ func _ready() -> void:
 	_mount(_banner)
 	_scoreboard = HudScoreboard.new()
 	_mount(_scoreboard)
+	_mount(HudLoading.new())
 	_results = HudResults.new()
 	_results.hud = self
 	_root.add_child(_results)

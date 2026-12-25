@@ -138,7 +138,7 @@ func _run_vandal() -> void:
 	var rubbish: Array = [null, true, -1, 1 << 62, NAN, INF, "x".repeat(3000), &"x", Vector3(NAN, INF, 0), {}, {1: {2: 3}}, [], deep,
 		[NAN, NAN, 1, Vector3.INF], [1.0, 1.0, 1 << 62, Vector3(1e30, -1e30, 1e30)], [1.0, 1.0, 1.0, 1.0], ["", {}, [], null],
 		PackedByteArray([255, 0, 1]), Transform3D(), NodePath("/root"), Callable(), Signal(), RID()]
-	var aimed: Array[StringName] = [&"_player_input", &"_loaded", &"_welcome", &"_begin_round", &"_set_state", &"_set_scores", &"_closing", &"_confirm_closing",
+	var aimed: Array[StringName] = [&"_player_input", &"_loaded", &"_welcome", &"_begin_round", &"_sync_loaded", &"_set_state", &"_set_scores", &"_closing", &"_confirm_closing",
 		&"_snapshot", &"_events", &"_lossy_events"]
 	var lobby: Array[StringName] = [&"_request_ready", &"_request_blueprint", &"_request_team", &"_sync_config", &"_sync_player",
 		&"_sync_removed", &"_sync_pings", &"_welcome", &"_goodbye", &"_enter_match", &"_enter_lobby"]

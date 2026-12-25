@@ -18,7 +18,6 @@ const SNAPSHOT_TICKS := 2
 const PACKET_BYTES := 1100
 const INPUT_TIMEOUT := 0.4
 const HELLO_INTERVAL := 0.5
-const LOADING_FRAMES := 3
 const CLOSING_TIMEOUT_MS := 1000
 const CHANNEL_SNAPSHOT := 1
 const CHANNEL_INPUT := 2
@@ -28,6 +27,9 @@ var game: Match
 ## Client only: seconds since the last snapshot. Counted in ticks, so a hitch of this machine is
 ## not mistaken for one of the network.
 var silence := 0.0
+
+## Who has loaded. Clients are told once they have loaded themselves.
+var loaded: Array[int] = []
 
 var _peers: Array[int] = []
 var _reliable: Array = []
@@ -42,7 +44,6 @@ var _leads: Dictionary[int, int] = {}
 var _closed: Dictionary[int, bool] = {}
 var _acknowledged := false
 var _hello_timer := 0.0
-var _frames_drawn := 0
 
 
 func _init() -> void:
@@ -72,8 +73,8 @@ func _physics_process(delta: float) -> void:
 	silence = silence + delta if _acknowledged and game.state != Match.State.LOADING else 0.0
 	if _connected():
 		if not _acknowledged:
-			# The first frames build shaders and can take seconds; nobody should be fought meanwhile.
-			if _frames_drawn < LOADING_FRAMES:
+			# Nobody should be fought while their machine is busy loading.
+			if not game.loader.done:
 				return
 			_hello_timer -= delta
 			if _hello_timer <= 0.0:
@@ -81,11 +82,6 @@ func _physics_process(delta: float) -> void:
 				_loaded.rpc_id(1)
 		else:
 			_send_input()
-
-
-func _process(_delta: float) -> void:
-	_frames_drawn += 1
-	set_process(_frames_drawn < LOADING_FRAMES)
 
 
 func _connected() -> bool:
@@ -97,6 +93,17 @@ func _connected() -> bool:
 
 func everyone_loaded(humans: Array[int]) -> bool:
 	return humans.all(func(id: int) -> bool: return id == game.local_id or _peers.has(id))
+
+
+## Tells everyone who is waiting whom they are waiting for.
+func announce_loaded() -> void:
+	if not game.is_host:
+		return
+	loaded = _peers.duplicate()
+	if game.loader.done:
+		loaded.append(game.local_id)
+	for peer in _peers:
+		_sync_loaded.rpc_id(peer, loaded)
 
 
 func send_round(spawns: Array) -> void:
@@ -214,6 +221,7 @@ func _loaded() -> void:
 		return
 	flush()
 	_peers.append(peer)
+	announce_loaded()
 	if game.round_number > 0:
 		_catch_up(peer)
 
@@ -266,6 +274,11 @@ func _send_input() -> void:
 @rpc("authority", "call_remote", "reliable")
 func _welcome() -> void:
 	_acknowledged = true
+
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_loaded(ids: Array) -> void:
+	loaded.assign(ids)
 
 
 @rpc("authority", "call_remote", "reliable")

@@ -55,6 +55,13 @@ for hilly ground) and add its line to that list; the lobby, tests and soak tool 
 `tools/soak/drive.gd` too. A hazard's pose and stage depend only on the clock, so nothing about it is sent over the
 network. `danger()` tells bots where not to be, and `way_out()` leads them away from hazards too large to see the end of.
 
+## Loading
+
+`MatchLoader` prepares a match in steps with a drawn frame between them while `HudLoading` covers the screen.
+Drawing something for the first time makes the driver build its shader, which can take seconds, so anything new
+with a shader of its own should be drawn once in there. The host starts the first round when everyone has loaded,
+or `Match.loading_timeout` after it has loaded itself.
+
 ## HUD
 
 A `HudWidget` lists what its picture depends on in `look` every frame (`_refresh`) and draws only when that

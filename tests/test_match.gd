@@ -199,6 +199,52 @@ func test_network_input_is_checked_and_goes_stale() -> void:
 	await _close()
 
 
+func test_loading_screen_covers_the_screen_until_everyone_is_ready() -> void:
+	_start(1)
+	Net.players[7] = Net.players[1].merged({name = "Slowpoke"}, true)
+	game = (load("res://scenes/match.tscn") as PackedScene).instantiate()
+	game.countdown_time = 0.05
+	add_child(game)
+	check(game.arena == null, "nothing heavy happens before the first picture")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var screen := game.hud._root.find_children("*", "HudLoading", true, false)[0] as HudLoading
+	check(screen.is_visible_in_tree() and screen.modulate.a == 1.0, "covers the screen")
+	var reached := 0.0
+	for i in 240:
+		if game.loader.done:
+			break
+		check(game.loader.progress >= reached, "never goes back")
+		reached = game.loader.progress
+		await get_tree().process_frame
+	check(game.loader.done and game.loader.progress == 1.0, "has loaded")
+	for piece: GeometryInstance3D in game.arena.find_children("*", "GeometryInstance3D", true, false):
+		check(piece.layers != 0, "%s is shown again" % piece.name)
+	check(game.player.camera.current, "the player's camera is back")
+	await physics_frames(5)
+	check_eq(game.state, Match.State.LOADING, "waits for the other player")
+	check_eq(game.waiting_for(), [7] as Array[int])
+	check_eq(screen.status(), "Waiting for Slowpoke to load")
+	Net.players.erase(7)
+	Net.players_changed.emit()
+	await _until(Match.State.FIGHT)
+	await get_tree().create_timer(HudLoading.FADE_TIME + 0.2).timeout
+	check(not screen.visible, "gone when the fight begins")
+	await _close()
+
+
+func test_leaving_while_loading_stops_the_work() -> void:
+	_start(1)
+	game = (load("res://scenes/match.tscn") as PackedScene).instantiate()
+	add_child(game)
+	await get_tree().process_frame
+	game.closing = true
+	for i in 10:
+		await get_tree().process_frame
+	check(game.arena == null and not game.loader.done, "stopped")
+	await _close()
+
+
 func test_silence_of_the_host_is_announced() -> void:
 	_start(1)
 	await _open()

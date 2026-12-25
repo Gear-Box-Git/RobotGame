@@ -353,7 +353,12 @@ func _join_by_address(address: String) -> void:
 
 
 func _play_first_match() -> void:
+	if _args.has("stall") and _role != "bob":
+		await _until(func() -> bool: return Recorder.game() != null and _loading_status() == "Waiting for Bob to load",
+			"the loading screen says who is slow")
+		await _shot("waiting")
 	await _state(Match.State.COUNTDOWN)
+	_expect(Recorder.game().waiting_for().is_empty(), "nobody is loading any more")
 	await _state(Match.State.FIGHT)
 	await _seconds(_fight_time * 0.6)
 	await _shot("fight1")
@@ -363,6 +368,10 @@ func _play_first_match() -> void:
 	_expect(_find_button("Leave") != null, "may leave from the results")
 	await _shot("results")
 	await _state(Match.State.FIGHT)
+
+
+func _loading_status() -> String:
+	return (Recorder.game().hud._root.find_children("*", "HudLoading", true, false)[0] as HudLoading).status()
 
 
 func _play_last_match() -> void:

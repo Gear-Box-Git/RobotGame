@@ -22,7 +22,7 @@ enum State { OFFLINE, SOLO, HOSTING, CONNECTING, JOINED, CLOSING }
 const PORT := 24680
 const DISCOVERY_PORT := 24681
 const MAX_PLAYERS := 8
-const PROTOCOL := 4
+const PROTOCOL := 5
 
 const DEFAULT_CONFIG := {arena = &"foundry", mode = "ffa", rounds = 2, time = 180}
 const MAX_ROUNDS := 9

@@ -40,12 +40,16 @@ static func list() -> Array[Dictionary]:
 	return out
 
 
-## Unknown ids fall back to the first arena.
+## The entry in ARENAS. Unknown ids fall back to the first arena.
+static func describe(arena_id: StringName) -> Dictionary:
+	for entry in ARENAS:
+		if entry.id == arena_id:
+			return entry
+	return ARENAS[0]
+
+
 static func create(arena_id: StringName) -> Arena:
-	var entry := ARENAS[0]
-	for candidate in ARENAS:
-		if candidate.id == arena_id:
-			entry = candidate
+	var entry := describe(arena_id)
 	var arena: Arena = (load(entry.script as String) as GDScript).new()
 	arena.id = entry.id
 	arena.name = "Arena"
