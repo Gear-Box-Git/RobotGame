@@ -22,6 +22,8 @@ var _seen_mouse_mode := Input.MOUSE_MODE_VISIBLE
 func _ready() -> void:
 	# After the interpolated robots have their transform for this frame, before the HUD.
 	process_priority = 10
+	# Before the robots simulate, so that they use what is pressed in this tick.
+	process_physics_priority = -50
 	camera = OrbitCamera.new()
 	camera.name = "Camera"
 	add_child(camera)
@@ -101,7 +103,6 @@ func _process(delta: float) -> void:
 	var robot := game.local_robot
 	if robot != null and robot.alive:
 		input.aim = camera.aim_point(robot)
-		# On a client the snapshots bring an old aim; the player's own turrets follow at once.
 		robot.input.aim = input.aim
 
 
@@ -119,7 +120,7 @@ func _follow_mouse_mode() -> void:
 
 func _read_controls() -> void:
 	if paused or not _in_play():
-		Match.release_input(input)
+		input.release()
 	else:
 		input.throttle = Input.get_axis(&"back", &"forward")
 		input.steer = Input.get_axis(&"left", &"right")
@@ -130,7 +131,7 @@ func _read_controls() -> void:
 		input.boost = Input.is_action_pressed(&"boost")
 		input.self_right = Input.is_action_pressed(&"self_right")
 	var robot := game.local_robot
-	if robot != null and game.is_host and game.state <= Match.State.FIGHT:
+	if robot != null and game.state <= Match.State.FIGHT:
 		robot.input.from_array(input.to_array())
 
 

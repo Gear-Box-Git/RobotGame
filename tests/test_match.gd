@@ -199,6 +199,27 @@ func test_network_input_is_checked_and_goes_stale() -> void:
 	await _close()
 
 
+func test_silence_of_the_host_is_announced() -> void:
+	_start(1)
+	await _open()
+	var notice := ConnectionNotice.new()
+	notice.game = game
+	game.add_child(notice)
+	await get_tree().process_frame
+	check(not notice.is_shown(), "nothing to say while the news flow")
+	game.replicator.silence = 3.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(notice.is_shown(), "shown")
+	var box := notice._panel.get_global_rect()
+	var screen := notice._panel.get_viewport_rect().size
+	check(absf(box.get_center().x - screen.x * 0.5) < 2.0 and box.size.x < screen.x, "in the middle, got %s" % box)
+	game.replicator.silence = 0.0
+	await get_tree().process_frame
+	check(not notice.is_shown(), "gone again")
+	await _close()
+
+
 func test_spectates_the_living_after_death() -> void:
 	_start(3)
 	await _open()

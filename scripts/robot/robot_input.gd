@@ -12,6 +12,16 @@ var self_right := false
 var aim := Vector3.FORWARD * 10.0
 
 
+## Lets go of every control but keeps the turrets where they point.
+func release() -> void:
+	throttle = 0.0
+	steer = 0.0
+	primary = false
+	secondary = false
+	boost = false
+	self_right = false
+
+
 func to_array() -> Array:
 	return [throttle, steer, int(primary) | int(secondary) << 1 | int(boost) << 2 | int(self_right) << 3, aim]
 

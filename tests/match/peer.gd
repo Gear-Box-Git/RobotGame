@@ -173,6 +173,10 @@ func _host_first_match() -> void:
 	game.request_rematch()
 	await _until(_in_state.bind(Match.State.FIGHT))
 	await _seconds(0.5)
+	if not _raw:
+		# The host freezes, which the client has to notice and get over.
+		OS.delay_msec(2500)
+		await _seconds(1.0)
 	game.request_leave()
 	await _until(func() -> bool: return _game() == null)
 
@@ -191,6 +195,12 @@ func _client_first_match() -> void:
 	if _raw:
 		await _until(func() -> bool: return _game().closing)
 		App.goto(&"lobby")
+	else:
+		_report.early_notice = _game().notice.is_shown()
+		await _until(func() -> bool: return _game() == null or _game().notice.is_shown())
+		_report.noticed = _game() != null
+		await _until(func() -> bool: return _game() == null or not _game().notice.is_shown())
+		_report.recovered = _game() != null
 	await _until(func() -> bool: return _game() == null)
 
 
