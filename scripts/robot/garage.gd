@@ -10,6 +10,8 @@ static func _path(robot_name: String) -> String:
 
 static func list() -> Array[RobotBlueprint]:
 	var out: Array[RobotBlueprint] = []
+	if not DirAccess.dir_exists_absolute(DIR):
+		return out
 	for file in DirAccess.get_files_at(DIR):
 		if file.ends_with(".json"):
 			var bp := RobotBlueprint.from_dict(JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join(file))))

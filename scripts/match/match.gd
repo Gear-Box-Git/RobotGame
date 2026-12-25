@@ -70,6 +70,7 @@ func _ready() -> void:
 	# Input and bots must act before the robots simulate in the same tick.
 	process_physics_priority = -100
 	_capture_roster()
+	PartVisuals.warm_up()
 	_build_arena()
 
 	replicator = MatchReplicator.new()
@@ -154,7 +155,13 @@ func request_leave() -> void:
 	# Clients stop sending before this scene goes away, or their packets hit nothing.
 	replicator.announce_closing()
 	await get_tree().create_timer(0.2).timeout
-	Net.return_to_lobby()
+	var next := App.after_match
+	App.after_match = &""
+	if next != &"" and Net.is_solo():
+		Net.leave()
+		App.goto(next)
+	else:
+		Net.return_to_lobby()
 
 
 func can_rematch() -> bool:
@@ -239,7 +246,7 @@ func _on_session_ended(reason: String) -> void:
 		return
 	_leaving = true
 	closing = true
-	App.goto(&"menu", {reason = reason})
+	App.goto(&"menu", {message = reason})
 
 
 # --- Host: match flow --------------------------------------------------------
@@ -506,6 +513,7 @@ func _build_arena() -> void:
 func _build_round(spawns: Array) -> void:
 	robots.clear()
 	_dead.clear()
+	Projectile.clear_all()
 	local_robot = null
 	if _arena_used:
 		_build_arena()

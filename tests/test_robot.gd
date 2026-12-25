@@ -323,12 +323,7 @@ func test_wheels_roll_the_way_they_travel() -> void:
 	var hubs: Array[Node3D] = []
 	for part in robot.parts:
 		if part.def.kind() == &"wheel":
-			var hub := Node3D.new()
-			hub.name = "Spin"
-			part.visual.add_child(hub)
-			hubs.append(hub)
-	robot.drive = RobotDrive.new(robot)
-	robot.drive.rebuild()
+			hubs.append(part.visual.find_child("Spin", true, false))
 	robot.input.throttle = 1.0
 	await physics_frames(60)
 	for unit in robot.drive.units:

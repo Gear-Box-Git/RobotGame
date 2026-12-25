@@ -20,7 +20,6 @@ const THRUST_SPEED := 22.0
 const RIGHTING_TIME := 1.6
 const RIGHTING_COOLDOWN := 4.0
 
-static var _flame_mesh: CylinderMesh
 
 
 class Foot:
@@ -53,7 +52,6 @@ class Unit:
 class Nozzle:
 	extends RefCounted
 	var part: Robot.PartState
-	var flame: Node3D
 
 
 var robot: Robot
@@ -84,7 +82,6 @@ func _init(owner: Robot) -> void:
 			&"thruster":
 				var nozzle := Nozzle.new()
 				nozzle.part = part
-				nozzle.flame = _make_flame(part.visual)
 				nozzles.append(nozzle)
 
 
@@ -114,33 +111,6 @@ func _make_unit(part: Robot.PartState) -> Unit:
 			unit.spinners.append(node as Node3D)
 			unit.spinner_rest.append((node as Node3D).position)
 	return unit
-
-
-static func _make_flame(visual: Node3D) -> Node3D:
-	if _flame_mesh == null:
-		_flame_mesh = CylinderMesh.new()
-		_flame_mesh.top_radius = 0.0
-		_flame_mesh.bottom_radius = 0.15
-		_flame_mesh.height = 0.8
-		_flame_mesh.radial_segments = 12
-		_flame_mesh.rings = 1
-		var material := StandardMaterial3D.new()
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		material.albedo_color = Color(1.6, 0.75, 0.25, 0.85)
-		_flame_mesh.material = material
-	var root := Node3D.new()
-	root.name = "BoostFlame"
-	root.position.y = 0.2
-	root.visible = false
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = _flame_mesh
-	mesh.position.y = 0.4
-	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mesh)
-	visual.add_child(root)
-	return root
 
 
 ## Call after the set of living parts or the mass changed.
@@ -499,9 +469,7 @@ func puppet_tick() -> void:
 
 func visual_tick(delta: float, velocity: Vector3, spin: Vector3) -> void:
 	for nozzle in nozzles:
-		nozzle.flame.visible = boosting
-		if boosting:
-			nozzle.flame.scale = Vector3(1.0, randf_range(0.75, 1.25), 1.0)
+		Fx.set_thruster(nozzle.part.visual, boosting)
 	if units.is_empty():
 		return
 	var to_local := robot.global_transform.basis.orthonormalized().inverse()

@@ -108,18 +108,19 @@ func test_draws_are_replayed_but_not_forever() -> void:
 func test_time_out_goes_to_the_healthiest() -> void:
 	_start(1, {rounds = 1})
 	await _open()
-	game.robots[-1].apply_damage(1, 5.0, 1, Vector3.ZERO)
+	game.robots[-1].apply_damage(1, 50.0, 1, Vector3.ZERO)
 	game.time_left = 0.0
 	await _until(Match.State.MATCH_END)
 	check_eq(game.info.winner_id, 1)
-	check_eq(game.scores[1].damage, 5.0)
+	check_eq(game.scores[1].damage, 50.0)
 	check_eq(game.scores[1].kills, 0)
 	await _close()
 
 
 func test_teams_win_together_and_spawn_apart() -> void:
 	_start(3, {mode = "teams", rounds = 1})
-	Net.players[-1].team = 0
+	for id: int in [-1, -2, -3]:
+		Net.players[id].team = 0 if id == -1 else 1
 	await _open()
 	check_eq(game.robots[-1].team, 0)
 	check_eq(game.robots[-2].team, 1)

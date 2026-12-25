@@ -5,6 +5,10 @@ extends Node
 ## weapon_action names emitted here, besides the documented "flip" and "swing":
 ## "spin_up" and "spin_down" when a drum starts and stops being driven, "drum_hit" when it lands.
 
+## Saw and drum axles sit this far above their mount, as PartVisuals draws them.
+const BLADE_HEIGHT := 0.3
+## No single hit changes a robot's speed by more than this, in m/s.
+const MAX_KICK := 8.0
 const HIT_MASK := Layers.WORLD | Layers.ROBOTS
 ## Barrel to wanted direction, below which a gun may fire.
 const ALIGNED := deg_to_rad(4.0)
@@ -122,9 +126,9 @@ func simulate_tick(delta: float) -> void:
 			continue
 		match mount.kind:
 			&"saw":
-				_tick_saw(mount, pose, near, delta)
+				_tick_saw(mount, pose.translated_local(Vector3.UP * BLADE_HEIGHT), near, delta)
 			&"drum":
-				_tick_drum(mount, pose, near, is_held, delta)
+				_tick_drum(mount, pose.translated_local(Vector3.UP * BLADE_HEIGHT), near, is_held, delta)
 			&"hammer", &"flipper":
 				_tick_swing(mount, pose, near, is_held, delta)
 			&"ram":
@@ -575,6 +579,7 @@ static func _impulse_at(body: Robot, impulse: Vector3, at: Vector3, lever: float
 	if body.freeze:
 		return
 	var center := PhysicsServer3D.body_get_direct_state(body.get_rid()).center_of_mass
+	impulse = impulse.limit_length(body.mass * MAX_KICK)
 	body.apply_impulse(impulse, center.lerp(at - body.global_position, lever))
 
 

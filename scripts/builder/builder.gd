@@ -621,6 +621,7 @@ func _start_test() -> void:
 		Net.leave()
 	Net.start_solo()
 	Net.add_bot(Presets.all()[0], 0)
+	App.after_match = &"builder"
 	Net.start_match()
 
 

@@ -33,6 +33,8 @@ class Frame:
 
 
 ## Damage from the arena counts for whoever hit this robot within this many seconds.
+## A blast deals at most this many times its damage to one robot.
+const BLAST_PARTS := 1.6
 const ATTRIBUTION_TIME := 6.0
 const INTERPOLATION_DELAY := 0.08
 const MAX_EXTRAPOLATION := 0.1
@@ -68,6 +70,7 @@ var reach := 1.0
 ## Client only. Set for the robot this player drives when Match feeds `input` locally, so that
 ## snapshots do not overwrite it with an older aim.
 var local_input := false
+var _scorch_wait := 0.0
 
 var _core := 0
 var _links: Array[PackedInt32Array] = []
@@ -249,6 +252,12 @@ func _process(delta: float) -> void:
 	if not simulate and not _frames.is_empty():
 		_show_time(_now() + _clock_offset - INTERPOLATION_DELAY)
 	drive.visual_tick(delta, linear_velocity, angular_velocity)
+	_scorch_wait -= delta
+	if _scorch_wait <= 0.0:
+		_scorch_wait = 0.15
+		for part in parts:
+			if part.alive:
+				PartVisuals.set_damage(part.visual, part.hp / part.def.hp)
 	weapons.visual_tick(delta)
 
 
@@ -371,9 +380,14 @@ func apply_blast(pos: Vector3, radius: float, damage: float, impulse: float, sou
 		return
 	var total := 0.0
 	var lost := PackedInt32Array()
+	# A blast spreads over what it reaches; big robots do not take it many times over.
+	var reach_sum := 0.0
+	for share in strength:
+		reach_sum += share
+	var spread := minf(1.0, BLAST_PARTS / maxf(reach_sum, 0.001))
 	for i in reached.size():
 		var part := reached[i]
-		var amount := damage * strength[i]
+		var amount := damage * strength[i] * spread
 		var absorbed := _absorb(amount)
 		var rest := minf(amount - absorbed, part.hp)
 		part.hp -= rest

@@ -755,7 +755,9 @@ func _in_burst() -> bool:
 
 ## All guns share one aim point: serve a loaded shell or rocket first, then the strongest gun.
 func _leading_gun() -> Robot.PartState:
-	var ready := robot.weapons.readiness() if is_instance_valid(robot.weapons) else {}
+	var ready: Dictionary[int, float] = {}
+	if is_instance_valid(robot.weapons):
+		ready = robot.weapons.readiness()
 	var distance := robot.core_position().distance_to(_seen_pos)
 	var best: Robot.PartState = null
 	var best_score := -INF

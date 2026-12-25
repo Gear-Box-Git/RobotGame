@@ -10,6 +10,8 @@ const SCREENS := {
 
 var args: Dictionary = {}
 var current: StringName = &"menu"
+## Where a solo match returns to instead of the lobby. Match clears it when leaving.
+var after_match: StringName = &""
 
 
 func goto(screen: StringName, new_args: Dictionary = {}) -> void:
