@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   GODOT_VERSION: 4.7.2
 
@@ -16,7 +20,7 @@ jobs:
   live:
     name: Live (${{ matrix.role }})
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 4
     strategy:
       fail-fast: false
       matrix:

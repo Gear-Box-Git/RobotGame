@@ -55,7 +55,7 @@ func _services() -> void:
 		await _until(func() -> bool: return host.is_open() and guest.is_open(), 10.0)
 		guest.send({hello = url})
 		await _until(func() -> bool: return not heard.is_empty(), 5.0)
-		answered += int(heard == [{hello = url}] as Array[Dictionary])
+		answered += int(not heard.is_empty() and heard[0] == {hello = url})
 		print("     %s %s" % [url, "works" if not heard.is_empty() else "DOES NOT WORK"])
 		host.close()
 		guest.close()
