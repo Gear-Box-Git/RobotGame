@@ -2,7 +2,7 @@ class_name RobotDrive
 extends RefCounted
 ## Suspension, traction, steering, thrusters, gyro and self-righting of one Robot,
 ## plus the matching wheel and nozzle animation. Forces are only applied by simulate();
-## visual_tick() and puppet_tick() are safe on every machine.
+## clients call it only for the robot they predict. visual_tick() and puppet_tick() are safe on every machine.
 ##
 ## Yaw is steered by one torque limited by what the grounded wheels can push, instead of by
 ## opposing wheel forces. Real skid steering needs a wide, short wheelbase to work, and
@@ -404,6 +404,11 @@ func _simulate_thrusters(delta: float, wanted: bool) -> void:
 			com + arm * 0.35 - robot.global_position)
 
 
+## As if the energy had run out: no boost until the player lets go.
+func stop_boost() -> void:
+	_boost_locked = true
+
+
 func _simulate_gyro(delta: float) -> void:
 	if gyro_torque <= 0.0:
 		return
@@ -430,7 +435,8 @@ func _try_self_right() -> void:
 	var hop := clampf(3.4 + robot.reach * 0.9, 4.0, 6.5) if up.y <= 0.6 else 3.0
 	var lift := maxf(hop - maxf(robot.linear_velocity.y, 0.0), 0.0)
 	robot.apply_central_impulse(Vector3.UP * lift * robot.mass)
-	GameEvents.weapon_action.emit(robot.robot_id, robot.blueprint.core_index(), &"self_right")
+	if robot.simulate:
+		GameEvents.weapon_action.emit(robot.robot_id, robot.blueprint.core_index(), &"self_right")
 
 
 func _barely_grounded() -> bool:

@@ -392,7 +392,7 @@ func _apply_state(new_state: State, seconds: float, new_info: Dictionary) -> voi
 	for robot: Robot in robots.values():
 		robot.controls_enabled = state == State.FIGHT
 		if is_host and state != State.FIGHT:
-			release_input(robot.input)
+			robot.input.release()
 	GameEvents.scores_changed.emit(scores)
 	GameEvents.match_state_changed.emit(state, info)
 
@@ -464,16 +464,6 @@ func _send_scores(delta: float) -> void:
 		_score_timer = SCORE_INTERVAL
 		replicator.send_scores(scores)
 		GameEvents.scores_changed.emit(scores)
-
-
-## Releases every control but keeps the turrets where they point.
-static func release_input(input: RobotInput) -> void:
-	input.throttle = 0.0
-	input.steer = 0.0
-	input.primary = false
-	input.secondary = false
-	input.boost = false
-	input.self_right = false
 
 
 # --- Clients, called by MatchReplicator --------------------------------------
@@ -550,6 +540,8 @@ func _spawn(id: int, team: int, place: Transform3D) -> void:
 		robot.add_child(brain)
 	robots[id] = robot
 	robot.tree_exiting.connect(_on_robot_gone.bind(id, robot))
+	if id == local_id:
+		robot.predict()
 	_round_root.add_child(robot)
 	robot.reset_physics_interpolation()
 	if id == local_id:

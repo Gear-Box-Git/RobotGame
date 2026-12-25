@@ -2,7 +2,8 @@ class_name Robot
 extends RigidBody3D
 ## A robot in the arena, built from a blueprint. The server creates it with
 ## simulate = true and owns all physics and damage. Clients create it with
-## simulate = false: a kinematic puppet moved by apply_snapshot().
+## simulate = false: a kinematic puppet moved by apply_snapshot(). The one the client's own
+## player drives also calls predict(), which simulates its driving ahead of the snapshots.
 
 signal parts_lost(indices: PackedInt32Array)
 signal died(killer_id: int)
@@ -75,9 +76,8 @@ var boosting: bool:
 		return drive.boosting
 ## Distance from the centre of mass to the farthest corner.
 var reach := 1.0
-## Client only. Set for the robot this player drives when Match feeds `input` locally, so that
-## snapshots do not overwrite it with an older aim.
-var local_input := false
+## Client only. Set for the robot this player drives; Match then feeds `input` locally.
+var prediction: RobotPrediction
 var _scorch_wait := 0.0
 
 var _core := 0
@@ -179,6 +179,12 @@ static func _build_shape(def: PartDef) -> CollisionShape3D:
 	return node
 
 
+## Client only, for the robot this player drives.
+func predict() -> void:
+	if not simulate:
+		prediction = RobotPrediction.new(self)
+
+
 ## Recomputes everything that depends on which parts are left.
 func _refresh() -> void:
 	var total := 0.0
@@ -245,6 +251,9 @@ func place_on_ground(at: Transform3D) -> void:
 func _physics_process(delta: float) -> void:
 	if not alive:
 		return
+	if prediction != null:
+		prediction.step(delta)
+		return
 	if not simulate:
 		drive.puppet_tick()
 		return
@@ -252,10 +261,7 @@ func _physics_process(delta: float) -> void:
 		_attribution_left -= delta
 		if _attribution_left <= 0.0:
 			last_attacker_id = 0
-	if angular_velocity.length_squared() > MAX_SPIN * MAX_SPIN:
-		angular_velocity = angular_velocity.limit_length(MAX_SPIN)
-	if linear_velocity.y > MAX_RISE:
-		linear_velocity.y = MAX_RISE
+	limit_speed()
 	energy = minf(energy + energy_regen * delta, energy_max)
 	_simulate_shield(delta)
 	_simulate_repair(delta)
@@ -264,10 +270,21 @@ func _physics_process(delta: float) -> void:
 		weapons.simulate_tick(delta)
 
 
+func limit_speed() -> void:
+	if angular_velocity.length_squared() > MAX_SPIN * MAX_SPIN:
+		angular_velocity = angular_velocity.limit_length(MAX_SPIN)
+	if linear_velocity.y > MAX_RISE:
+		linear_velocity.y = MAX_RISE
+
+
+func _is_predicted() -> bool:
+	return prediction != null and prediction.active
+
+
 func _process(delta: float) -> void:
 	if not alive:
 		return
-	if not simulate and not _frames.is_empty():
+	if not simulate and not _is_predicted() and not _frames.is_empty():
 		_show_time(_now() + _clock_offset - INTERPOLATION_DELAY)
 	drive.visual_tick(delta, linear_velocity, angular_velocity)
 	_scorch_wait -= delta
@@ -456,11 +473,13 @@ func _absorb(amount: float) -> float:
 	return absorbed
 
 
-## Server only. Takes energy if there is enough and returns whether it did.
+## Takes energy if there is enough and returns whether it did. Clients only look: what is left
+## arrives with the snapshots.
 func use_energy(amount: float) -> bool:
 	if energy < amount:
 		return false
-	energy -= amount
+	if simulate:
+		energy -= amount
 	return true
 
 
@@ -600,9 +619,9 @@ func get_snapshot() -> Array:
 	return [data]
 
 
-## Client only. `time` is the server time in seconds the snapshot was taken.
-## Malformed or outdated data is ignored.
-func apply_snapshot(snapshot: Array, time: float) -> void:
+## Client only. `time` is the server time in seconds the snapshot was taken, `answered_tick` the
+## tick of this player's prediction it belongs to. Malformed or outdated data is ignored.
+func apply_snapshot(snapshot: Array, time: float, answered_tick := 0) -> void:
 	if simulate or not is_finite(time) or snapshot.size() != 1 or not snapshot[0] is PackedByteArray:
 		return
 	var data: PackedByteArray = snapshot[0]
@@ -649,7 +668,7 @@ func apply_snapshot(snapshot: Array, time: float) -> void:
 			lost.append(part.index)
 		elif part.alive:
 			part.hp = part.def.hp * level / 255.0
-	if _frames.size() == 1:
+	if _frames.size() == 1 and not _is_predicted():
 		_show_frame(frame.position, frame.rotation, frame.velocity, frame.spin)
 	# Someone joining late should not see old losses fly off.
 	_remove(lost, not first)
@@ -657,8 +676,11 @@ func apply_snapshot(snapshot: Array, time: float) -> void:
 		return
 	energy = clampf(new_energy, 0.0, energy_max)
 	shield = clampf(new_shield, 0.0, shield_max)
-	drive.boosting = data[44] & 8
-	if not local_input:
+	if prediction != null:
+		prediction.correct(frame, data[44] & 8, time * Engine.physics_ticks_per_second, answered_tick)
+	if not _is_predicted():
+		drive.boosting = data[44] & 8
+	if prediction == null:
 		input.throttle = clampf(data.decode_s8(42) / 127.0, -1.0, 1.0)
 		input.steer = clampf(data.decode_s8(43) / 127.0, -1.0, 1.0)
 		input.primary = data[44] & 1
