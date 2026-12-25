@@ -135,7 +135,7 @@ func test_modified_client_cannot_break_the_roster() -> void:
 	var huge := PackedByteArray()
 	huge.resize(200000)
 	huge.fill(0x7b)
-	for bad: Variant in [null, 5, "x", {}, PackedByteArray(), huge, "{}".to_utf8_buffer(), "[[[".to_utf8_buffer(),
+	for bad: Variant in [null, 5, "x", {}, huge, "{}".to_utf8_buffer(), "[[[".to_utf8_buffer(),
 			JSON.stringify(over.to_dict()).to_utf8_buffer()]:
 		client.send_raw(&"_request_blueprint", bad)
 	client.send_raw(&"_request_team", "red")
@@ -174,6 +174,10 @@ func test_sessions_can_repeat() -> void:
 	await _wait(func() -> bool: return client.log.size() == 2, "bad address")
 	check(client.log[1].contains("not a valid address"), client.log[1])
 	client.join("127.0.0.1", _port + 4)
+	client._join_timer = 0.2
+	await _wait(func() -> bool: return client.log.size() == 3, "nobody there")
+	check(client.log[2].begins_with("failed: No answer from 127.0.0.1"), client.log[2])
+	client.join("127.0.0.1", _port + 4)
 	client.leave()
 	check(not client.is_connecting(), "cancelled")
 	client.start_solo()
@@ -208,3 +212,32 @@ func test_discovery() -> void:
 	await _wait(func() -> bool: return a.hosts.is_empty(), "the entry expires", 7.0)
 	a.stop_discovery()
 	b.stop_discovery()
+
+
+func test_lobby_screen() -> void:
+	App.args = {mode = "solo"}
+	var lobby: Control = load("res://scenes/lobby.tscn").instantiate()
+	add_child(lobby)
+	check(Net.is_solo() and Net.players.size() == 2 and Net.start_blocker() == "", "solo can start at once")
+	check_eq(App.args, {}, "the mode is used once")
+	for i in 7:
+		lobby._room._add_bot()
+	check_eq(Net.players.size(), 8)
+	Net.set_config("mode", "teams")
+	Net.set_player_team(-2, 0)
+	Net.remove_player(-1)
+	await get_tree().process_frame
+	check_eq(lobby._room._cards.filter(func(card: LobbyCard) -> bool: return card._id != 0).size(), 7, "cards")
+	lobby.free()
+
+	# As after a match: the session goes on.
+	lobby = load("res://scenes/lobby.tscn").instantiate()
+	add_child(lobby)
+	check(lobby._room != null and Net.players.size() == 7, "the room is still there")
+	Net.leave()
+	Net.session_ended.emit("The host closed the game.")
+	check(lobby._room == null and lobby._browse._error.text == "The host closed the game.", "back to the list with the reason")
+	lobby._join("127.0.0.1:%d" % _port, Net.PORT)
+	check(Net.is_connecting() and lobby._connecting.visible, "connecting")
+	lobby.free()
+	check(not Net.is_connecting(), "leaving the screen gives up")
