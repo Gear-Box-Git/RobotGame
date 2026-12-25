@@ -63,6 +63,16 @@ static func pieces(id: StringName) -> Array[Kit]:
 		&"shield": return _shield()
 		&"repair": return _repair()
 		&"gyro": return _gyro()
+		&"slab": return _slab()
+		&"plow": return _plow()
+		&"lift_fan": return _lift_fan()
+		&"railgun": return _railgun()
+		&"plasma": return _plasma()
+		&"mortar": return _mortar()
+		&"mine_layer": return _mine_layer()
+		&"tesla": return _tesla()
+		&"blade": return _blade()
+		&"reactor": return _reactor()
 	return []
 
 
@@ -786,4 +796,223 @@ static func _gyro() -> Array[Kit]:
 	k.lathe(_v2([0.1475, -0.008, 0.1475, 0.008]), 20, cyan_glow)
 	k.cylinder(0.018, -0.155, 0.155, copper, 8, 0.004)
 	k.at()
+	return [k]
+
+
+# --- Second wave --------------------------------------------------------------------------------
+
+## Shapes drawn in (z, y) and stretched along X.
+static func _side_on(x := 0.0) -> Transform3D:
+	return Transform3D(Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)), Vector3(x, 0, 0))
+
+
+static func _slab() -> Array[Kit]:
+	var k := Kit.new(&"Body")
+	k.box(Vector3.ZERO, Vector3(1.46, 0.452, 0.452), black, 0.03)
+	var plate := _v2([-0.725, -0.13, -0.63, -0.225, 0.63, -0.225, 0.725, -0.13, 0.725, 0.13, 0.63, 0.225, -0.63, 0.225, -0.725, 0.13])
+	for turn in 4:
+		k.at(Vector3.ZERO, Vector3(90 * turn, 0, 0))
+		k.prism(plate, 0.2, 0.247, paint, 0.022)
+		for x: float in [-0.5, 0.0, 0.5]:
+			k.bolts(Vector3(x, 0.243, 0), Vector3(0.13, 0, 0), Vector3(0, 0, 0.15), Vector3.UP, steel, 0.026, 0.006)
+		for x: float in [-0.25, 0.25]:
+			k.box(Vector3(x, 0.24, 0), Vector3(0.05, 0.016, 0.36), trim, 0.004)
+	for s: float in [-1.0, 1.0]:
+		k.at(Vector3.ZERO, Vector3(0, 0, -90 * s))
+		k.prism(_v2([-0.2, -0.13, -0.13, -0.2, 0.13, -0.2, 0.2, -0.13, 0.2, 0.13, 0.13, 0.2, -0.13, 0.2, -0.2, 0.13]), 0.7, 0.747, paint, 0.02)
+	k.at()
+	return [k]
+
+
+static func _plow() -> Array[Kit]:
+	var k := Kit.new(&"Body")
+	k.base = _side_on()
+	k.at()
+	k.prism(_v2([0.248, -0.248, 0.248, 0.213, -0.213, -0.248]), -0.7, 0.7, dark, 0.01)
+	for x: float in [-0.72, -0.25, 0.25, 0.72]:
+		k.prism(_v2([0.248, -0.248, 0.248, 0.248, 0.215, 0.248, -0.248, -0.215, -0.248, -0.248]), x - 0.026, x + 0.026, paint, 0.012)
+	k.base = Transform3D(Basis.from_euler(Vector3(-PI / 4, 0, 0)), Vector3.ZERO)
+	k.at()
+	# Now +Y looks out of the slope and -Z runs down it.
+	k.box(Vector3(0, -0.008, -0.265), Vector3(1.4, 0.034, 0.1), steel, 0.01)
+	for i in 3:
+		var x := -0.485 + 0.485 * i
+		k.box(Vector3(x, -0.01, 0.055), Vector3(0.41, 0.036, 0.51), paint, 0.012)
+		for s: float in [-1.0, 1.0]:
+			k.flat_quad(Vector3(x, 0.0095, -0.06), Vector3(x, 0.0095, 0.02), Vector3(x + s * 0.16, 0.0095, 0.16),
+				Vector3(x + s * 0.16, 0.0095, 0.08), Vector3.UP, trim)
+			k.bolt(Vector3(x + s * 0.165, 0.007, 0.27), Vector3.UP, steel, 0.02, 0.008)
+	return [k]
+
+
+static func _lift_fan() -> Array[Kit]:
+	var k := Kit.new(&"Body")
+	k.box(Vector3(0, -0.23, 0), Vector3(0.44, 0.036, 0.44), dark)
+	k.cylinder(0.17, -0.22, 0.1, gun, 14, 0.02)
+	for i in 4:
+		k.at(Vector3.ZERO, Vector3(0, 90 * i + 45, 0))
+		k.box(Vector3(0.38, -0.12, 0), Vector3(0.5, 0.09, 0.07), trim, 0.014)
+	k.at()
+	# Duct: outer shell, light band, rolled lip and the inner wall.
+	k.lathe(_v2([0.6, -0.2, 0.68, -0.18, 0.725, -0.1, 0.725, 0.02]), 32, paint)
+	k.lathe(_v2([0.725, 0.02, 0.712, 0.028, 0.712, 0.072, 0.725, 0.08]), 32, cyan_glow)
+	k.lathe(_v2([0.725, 0.08, 0.742, 0.1, 0.742, 0.21, 0.72, 0.235, 0.67, 0.235, 0.64, 0.1, 0.6, -0.2]), 32, dark)
+	k.lathe(_v2([0.62, 0.0, 0, -0.04]), 32, Look.new(Color(0.2, 0.7, 0.95), 0.0, 0.5, 1.2))
+	for i in 9:
+		k.at(Vector3(0, 0.1, 0), Vector3(0, 40.0 * i, 0))
+		k.quad(Vector3(0.15, 0.03, -0.05), Vector3(0.62, 0.03, -0.1), Vector3(0.62, -0.03, 0.1), Vector3(0.15, -0.03, 0.05),
+			[Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP], gun)
+	k.at()
+	k.lathe(_v2([0.17, 0.08, 0.15, 0.15, 0.08, 0.2, 0, 0.215]), 14, trim, true)
+	return [k]
+
+
+static func _railgun() -> Array[Kit]:
+	var out := _turret(0.13, 0.02, true)
+	var k := out[2]
+	k.box(Vector3(0, 0, 0.05), Vector3(0.23, 0.2, 0.34), paint, 0.024)
+	k.box(Vector3(0, 0.115, 0.05), Vector3(0.14, 0.05, 0.26), dark, 0.012)
+	k.box(Vector3(0, 0.142, 0.05), Vector3(0.05, 0.01, 0.2), cyan_glow, 0.0)
+	# Two rails with the lit gap between them, clamped by coils.
+	for s: float in [-1.0, 1.0]:
+		k.box(Vector3(0, s * 0.058, -0.54), Vector3(0.1, 0.05, 0.86), steel, 0.01)
+		k.box(Vector3(0, s * 0.088, -0.4), Vector3(0.05, 0.02, 0.5), copper, 0.004)
+	k.box(Vector3(0, 0, -0.5), Vector3(0.03, 0.05, 0.76), cyan_glow, 0.0)
+	for i in 4:
+		k.box(Vector3(0, 0, -0.22 - 0.17 * i), Vector3(0.17, 0.23 - 0.012 * i, 0.055), dark, 0.014)
+		for s: float in [-1.0, 1.0]:
+			k.box(Vector3(s * 0.087, 0, -0.22 - 0.17 * i), Vector3(0.006, 0.09, 0.03), cyan_glow, 0.0)
+	k.box(Vector3(0, 0, -0.94), Vector3(0.13, 0.19, 0.05), trim, 0.012)
+	k.hose([Vector3(0.1, -0.06, 0.16), Vector3(0.14, -0.1, 0.02), Vector3(0.1, -0.09, -0.16)], 0.018, copper, 6, 6)
+	out.append(_muzzle(k, Vector3(0, 0, -0.97)))
+	return out
+
+
+static func _plasma() -> Array[Kit]:
+	var out := _turret(0.115, 0.03)
+	var k := out[2]
+	k.box(Vector3(0, 0, 0.09), Vector3(0.19, 0.18, 0.22), paint, 0.024)
+	k.box(Vector3(0, 0.105, 0.09), Vector3(0.1, 0.04, 0.16), dark, 0.01)
+	k.at(Vector3.ZERO, Kit.FORWARD)
+	# Glowing chamber in a cage.
+	k.lathe(_v2([0.06, 0.02, 0.078, 0.05, 0.078, 0.22, 0.06, 0.25]), 14, violet_glow, true)
+	k.cylinder(0.098, 0.0, 0.035, dark, 14)
+	k.cylinder(0.098, 0.235, 0.275, dark, 14)
+	k.lathe(_v2([0.07, 0.275, 0.05, 0.32, 0.05, 0.52, 0.075, 0.55, 0.075, 0.62, 0.05, 0.62]), 14, gun)
+	k.lathe(_v2([0.05, 0.62, 0.044, 0.57, 0, 0.57]), 14, violet_glow)
+	for y: float in [0.37, 0.43, 0.49]:
+		k.cylinder(0.064, y, y + 0.022, trim, 12, 0.005)
+	k.at()
+	for i in 4:
+		var d := Vector2.from_angle(TAU * i / 4 + PI / 4) * 0.092
+		k.box(Vector3(d.x, d.y, -0.135), Vector3(0.022, 0.022, 0.22), steel, 0.005)
+	out.append(_muzzle(k, Vector3(0, 0, -0.63)))
+	return out
+
+
+static func _mortar() -> Array[Kit]:
+	var out := _turret(0.175, 0.0, true)
+	var k := out[2]
+	k.at(Vector3.ZERO, Kit.FORWARD)
+	k.lathe(_v2([0, -0.2, 0.08, -0.19, 0.135, -0.13, 0.15, -0.05]), 16, dark, true)
+	k.lathe(_v2([0.15, -0.05, 0.15, 0.1, 0.13, 0.12, 0.13, 0.36]), 16, paint)
+	k.lathe(_v2([0.13, 0.36, 0.158, 0.375, 0.158, 0.45, 0.148, 0.46, 0.108, 0.46]), 16, steel)
+	k.lathe(_v2([0.108, 0.46, 0.1, 0.24, 0, 0.24]), 16, black)
+	k.lathe(_v2([0.1525, 0.0, 0.1525, 0.05]), 16, trim)
+	k.lathe(_v2([0.1325, 0.2, 0.1325, 0.225]), 16, trim)
+	k.at()
+	# Bombs waiting on the deck beside the barrel.
+	var body := out[0]
+	for s: float in [-1.0, 1.0]:
+		body.at(Vector3(s * 0.19, -0.2, 0.17))
+		body.cylinder(0.045, 0.0, 0.1, dark, 10)
+		body.lathe(_v2([0.045, 0.1, 0.03, 0.14, 0, 0.155]), 10, orange_glow, true)
+	body.at()
+	out.append(_muzzle(k, Vector3(0, 0, -0.47)))
+	return out
+
+
+static func _mine_layer() -> Array[Kit]:
+	var out := _turret(0.175, 0.0, true)
+	var k := out[2]
+	# A drum of mines feeding a flat launching chute.
+	k.at(Vector3(0, 0.02, 0.05), Kit.RIGHT)
+	k.cylinder(0.17, -0.145, 0.145, paint, 18, 0.02)
+	k.cylinder(0.174, -0.05, 0.05, trim, 18, 0.004)
+	k.cylinder(0.07, -0.158, 0.158, steel, 8)
+	k.at()
+	k.box(Vector3(0, -0.075, -0.2), Vector3(0.3, 0.03, 0.42), gun, 0.008)
+	for s: float in [-1.0, 1.0]:
+		k.box(Vector3(s * 0.143, -0.03, -0.2), Vector3(0.026, 0.12, 0.42), dark, 0.01)
+		k.box(Vector3(s * 0.143, 0.034, -0.2), Vector3(0.03, 0.012, 0.36), amber_glow, 0.0)
+	k.at(Vector3(0, -0.055, -0.25))
+	k.cylinder(0.11, 0.0, 0.05, dark, 14, 0.015)
+	k.cylinder(0.035, 0.05, 0.07, red_glow, 8, 0.008)
+	k.at()
+	out.append(_muzzle(k, Vector3(0, -0.02, -0.42)))
+	return out
+
+
+static func _tesla() -> Array[Kit]:
+	var k := Kit.new(&"Body")
+	k.box(Vector3(0, -0.23, 0), Vector3(0.46, 0.036, 0.46), dark)
+	k.bolts(Vector3(0, -0.212, 0), Vector3(0.195, 0, 0), Vector3(0, 0, 0.195), Vector3.UP, steel)
+	k.prism(Kit.regular(8, 0.2, PI / 8), -0.215, -0.15, paint, 0.016)
+	k.cylinder(0.07, -0.15, 0.12, white, 12, 0.0)
+	for i in 6:
+		k.at(Vector3(0, -0.125 + 0.036 * i, 0))
+		k.torus(0.083 - 0.003 * i, 0.016, copper, 16, 6)
+	k.at(Vector3(0, 0.155, 0))
+	k.torus(0.135, 0.05, steel, 22, 8)
+	k.cylinder(0.1, -0.03, 0.03, trim, 16)
+	k.sphere(0.075, cyan_glow, 14, 8)
+	k.at()
+	for i in 4:
+		k.at(Vector3.ZERO, Vector3(0, 90 * i + 45, 0))
+		k.box(Vector3(0.21, -0.12, 0), Vector3(0.035, 0.2, 0.035), paint, 0.008)
+		k.at(Vector3.ZERO, Vector3(0, 90 * i + 45, 0))
+		k.box(Vector3(0.21, -0.01, 0), Vector3(0.04, 0.025, 0.04), cyan_glow, 0.004)
+	k.at()
+	return [k, Kit.new(&"Muzzle", null, Transform3D(Basis.IDENTITY, Vector3(0, 0.2, 0)))]
+
+
+static func _blade() -> Array[Kit]:
+	var body := Kit.new(&"Body")
+	body.box(Vector3(0, -0.225, 0), Vector3(0.48, 0.046, 0.48), dark, 0.014)
+	body.bolts(Vector3(0, -0.202, 0), Vector3(0.2, 0, 0), Vector3(0, 0, 0.2), Vector3.UP, steel)
+	body.prism(Kit.regular(8, 0.21, PI / 8), -0.205, -0.08, paint, 0.022)
+	body.cylinder(0.12, -0.08, 0.0, steel, 14)
+	var k := Kit.new(&"Spin", null, Transform3D(Basis.IDENTITY, Vector3(0, 0.07, 0)))
+	# The bar, thinning towards hooked steel tips.
+	k.prism(_v2([-0.72, -0.075, -0.2, -0.13, 0.2, -0.13, 0.72, -0.075, 0.72, 0.075, 0.2, 0.13, -0.2, 0.13, -0.72, 0.075]), -0.05, 0.05, paint, 0.018)
+	for half in 2:
+		k.at(Vector3.ZERO, Vector3(0, 180 * half, 0))
+		k.prism(_v2([0.66, -0.1, 0.9, -0.13, 0.94, -0.06, 0.9, 0.09, 0.66, 0.1]), -0.075, 0.075, steel, 0.02)
+		k.box(Vector3(0.46, 0, 0), Vector3(0.09, 0.112, 0.13), trim, 0.006)
+		k.box(Vector3(0.31, 0, 0), Vector3(0.05, 0.106, 0.15), black, 0.0)
+	k.at()
+	k.cylinder(0.15, -0.07, 0.09, gun, 16, 0.02)
+	k.cylinder(0.07, 0.09, 0.125, trim, 6, 0.01)
+	for i in 6:
+		var d := Vector2.from_angle(TAU * i / 6) * 0.11
+		k.bolt(Vector3(d.x, 0.09, d.y), Vector3.UP, steel, 0.018, 0.014)
+	return [body, k]
+
+
+static func _reactor() -> Array[Kit]:
+	var k := Kit.new(&"Body")
+	k.box(Vector3(0, -0.225, 0), Vector3(0.48, 0.046, 0.48), dark, 0.014)
+	k.lathe(_v2([0.2, -0.205, 0.215, -0.19, 0.215, -0.13, 0.19, -0.11]), 18, paint)
+	k.lathe(_v2([0.135, -0.13, 0.15, -0.09, 0.15, 0.09, 0.135, 0.13]), 18, green_glow, true)
+	k.lathe(_v2([0.19, 0.11, 0.215, 0.13, 0.215, 0.18, 0.18, 0.22, 0.09, 0.225, 0.08, 0.245, 0, 0.245]), 18, paint)
+	k.lathe(_v2([0.135, -0.112, 0.19, -0.112]), 18, dark)
+	k.lathe(_v2([0.19, 0.112, 0.135, 0.112]), 18, dark)
+	for i in 6:
+		var d := Vector2.from_angle(TAU * i / 6)
+		k.at(Vector3(d.x * 0.175, 0, d.y * 0.175))
+		k.cylinder(0.018, -0.12, 0.12, steel, 6, 0.0)
+	k.at()
+	for s: float in [-1.0, 1.0]:
+		k.box(Vector3(s * 0.2, -0.02, s * 0.2), Vector3(0.05, 0.38, 0.05), trim, 0.01)
+		k.hose([Vector3(s * 0.2, 0.15, -s * 0.14), Vector3(s * 0.225, 0.0, -s * 0.18), Vector3(s * 0.2, -0.19, -s * 0.17)], 0.018, copper, 6, 6)
 	return [k]

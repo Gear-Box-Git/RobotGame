@@ -641,16 +641,28 @@ func local_result(info: Dictionary) -> int:
 	return 2
 
 
+## Weapons that share the recording of another one: sound, volume in dB, pitch.
+const BORROWED := {&"plasma": [&"laser", -3.0, 0.7], &"mortar": [&"shell", 0.0, 0.75], &"mine": [&"rocket", -5.0, 1.5],
+	&"rail": [&"shell", 1.0, 1.45], &"arc": [&"zap", 0.0, 1.0]}
+
+
+func _play_weapon(fx: StringName, fallback: StringName, pos: Vector3) -> void:
+	if BORROWED.has(fx):
+		play_at(BORROWED[fx][0], pos, BORROWED[fx][1], BORROWED[fx][2])
+	else:
+		play_at(fx if MIX.has(fx) else fallback, pos)
+
+
 func _on_shot(robot_id: int, part_index: int, fx: StringName, from: Vector3, _to: Vector3) -> void:
 	var key := [robot_id, part_index]
 	if fx == &"flame":
 		set_loop([robot_id, part_index, fx], &"flame_loop", null, from, 1.0, 1.0, 0.22)
 	elif _spaced(key, 0.045):
-		play_at(fx if MIX.has(fx) else &"bullet", from)
+		_play_weapon(fx, &"bullet", from)
 
 
 func _on_projectile_spawned(proj_id: int, _owner_id: int, fx: StringName, pos: Vector3, _vel: Vector3) -> void:
-	play_at(fx if MIX.has(fx) else &"shell", pos)
+	_play_weapon(fx, &"shell", pos)
 	if fx == &"rocket":
 		set_loop([proj_id, fx], &"rocket_loop", null, pos, 1.0, 1.0, 8.0)
 

@@ -42,7 +42,8 @@ the event on clients, and effects, sound and HUD only listen.
 `Robot` calls `WeaponSystem.visual_tick` every frame on every machine.
 
 Projectiles are simulated on the server. Clients fly a visual copy from `projectile_spawned` until
-`projectile_ended`.
+`projectile_ended`. A mine is a projectile that sticks where it lands: every machine lets its own copy
+land, the server decides when it goes off.
 
 ## Tests
 
