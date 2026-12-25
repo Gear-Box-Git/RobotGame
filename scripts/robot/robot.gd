@@ -32,11 +32,19 @@ class Frame:
 	var spin: Vector3
 
 
-## Damage from the arena counts for whoever hit this robot within this many seconds.
 ## A blast deals at most this many times its damage to one robot.
 const BLAST_PARTS := 1.6
+## Damage from the arena counts for whoever hit this robot within this many seconds.
 const ATTRIBUTION_TIME := 6.0
 const INTERPOLATION_DELAY := 0.08
+## Hits near the edge of a light robot could otherwise spin it like a top, radians per second.
+const MAX_SPIN := 11.0
+## A single hit adds at most this much spin.
+const MAX_SPIN_KICK := 5.0
+## Several launches in a row may not throw a robot over the arena walls, m/s.
+const MAX_RISE := 13.0
+## Seconds between looks for the worst part.
+const REPAIR_SEARCH := 0.1
 const MAX_EXTRAPOLATION := 0.1
 const MAX_FRAMES := 12
 const MAX_DEBRIS_PER_EVENT := 26
@@ -81,6 +89,9 @@ var _shield_delay := 0.0
 var _shield_recharge := 0.0
 var _shield_down := false
 var _repair_pulse := 0.0
+var _repair_search := 0.0
+var _repair_units: Array[PartState] = []
+var _mending: PartState
 var _frames: Array[Frame] = []
 var _clock_offset := 0.0
 
@@ -177,6 +188,7 @@ func _refresh() -> void:
 	shield_max = 0.0
 	_shield_recharge = 0.0
 	_shield_delay = 0.0
+	_repair_units.clear()
 	for part in parts:
 		if not part.alive:
 			continue
@@ -189,6 +201,8 @@ func _refresh() -> void:
 			shield_max += float(stats.capacity)
 			_shield_recharge += float(stats.recharge)
 			_shield_delay = maxf(_shield_delay, float(stats.delay))
+		elif part.def.kind() == &"repair":
+			_repair_units.append(part)
 	energy = minf(energy, energy_max)
 	shield = minf(shield, shield_max)
 	if total <= 0.0:
@@ -238,6 +252,10 @@ func _physics_process(delta: float) -> void:
 		_attribution_left -= delta
 		if _attribution_left <= 0.0:
 			last_attacker_id = 0
+	if angular_velocity.length_squared() > MAX_SPIN * MAX_SPIN:
+		angular_velocity = angular_velocity.limit_length(MAX_SPIN)
+	if linear_velocity.y > MAX_RISE:
+		linear_velocity.y = MAX_RISE
 	energy = minf(energy + energy_regen * delta, energy_max)
 	_simulate_shield(delta)
 	_simulate_repair(delta)
@@ -273,21 +291,26 @@ func _simulate_shield(delta: float) -> void:
 		GameEvents.weapon_action.emit(robot_id, _part_of_kind(&"shield"), &"shield_on")
 
 
-## Each unit mends the living part that is worst off.
+## All units mend the living part that is worst off.
 func _simulate_repair(delta: float) -> void:
+	if _repair_units.is_empty():
+		return
 	_repair_pulse = maxf(_repair_pulse - delta, 0.0)
-	for unit in parts:
-		if not unit.alive or unit.def.kind() != &"repair":
-			continue
-		var worst: PartState = null
+	_repair_search -= delta
+	if _repair_search <= 0.0:
+		_repair_search = REPAIR_SEARCH
+		_mending = null
 		var worst_fraction := 0.999
 		for part in parts:
 			if part.alive and part.hp / part.def.hp < worst_fraction:
 				worst_fraction = part.hp / part.def.hp
-				worst = part
-		if worst == null or not use_energy(float(unit.def.stats.energy) * delta):
+				_mending = part
+	if _mending == null or not _mending.alive:
+		return
+	for unit in _repair_units:
+		if not use_energy(float(unit.def.stats.energy) * delta):
 			return
-		worst.hp = minf(worst.hp + float(unit.def.stats.rate) * delta, worst.def.hp)
+		_mending.hp = minf(_mending.hp + float(unit.def.stats.rate) * delta, _mending.def.hp)
 		if _repair_pulse <= 0.0:
 			_repair_pulse = 1.0
 			GameEvents.weapon_action.emit(robot_id, unit.index, &"repair")
@@ -374,8 +397,7 @@ func apply_blast(pos: Vector3, radius: float, damage: float, impulse: float, sou
 		var point := global_transform * local.clamp(parts[nearest].bounds.position, parts[nearest].bounds.end)
 		var direction := (com - pos).normalized() + Vector3.UP * 0.35
 		# Pushing partly through the middle keeps blasts from spinning small robots like tops.
-		apply_impulse(direction.normalized() * impulse * (1.0 - nearest_distance / radius),
-			com.lerp(point, 0.4) - global_position)
+		kick(direction.normalized() * impulse * (1.0 - nearest_distance / radius), (point - com) * 0.4)
 	if damage <= 0.0:
 		return
 	var total := 0.0
@@ -397,6 +419,15 @@ func apply_blast(pos: Vector3, radius: float, damage: float, impulse: float, sou
 	GameEvents.hit.emit(robot_id, nearest, total, pos, source_id)
 	if not lost.is_empty():
 		_destroy(lost, source_id)
+
+
+## Server only. Pushes the robot at `arm` from its centre of mass, without spinning it too fast.
+func kick(impulse: Vector3, arm: Vector3) -> void:
+	apply_central_impulse(impulse)
+	var basis_now := global_transform.basis.orthonormalized()
+	var turn := arm.cross(impulse)
+	var spin := basis_now * ((turn * basis_now) / inertia.max(Vector3.ONE))
+	apply_torque_impulse(turn * minf(1.0, MAX_SPIN_KICK / maxf(spin.length(), 0.001)))
 
 
 ## Server only. Destroys the robot outright, for example after falling out of the arena.

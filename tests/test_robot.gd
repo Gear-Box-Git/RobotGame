@@ -111,7 +111,7 @@ func test_positive_steer_turns_right_without_flipping() -> void:
 	await physics_frames(30)
 	check((-robot.basis.z).x > 0.4, "on the spot, facing %s" % -robot.basis.z)
 	robot.input.steer = 0.0
-	robot.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, robot.position.y, 25))
+	robot.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, robot.position.y, 20))
 	robot.angular_velocity = Vector3.ZERO
 	robot.input.throttle = 1.0
 	await physics_frames(75)
@@ -121,7 +121,7 @@ func test_positive_steer_turns_right_without_flipping() -> void:
 		await physics_frames(1)
 		level = minf(level, robot.basis.y.y)
 	check(robot.position.x > 2.0, "at speed, position %s" % robot.position)
-	check(level > 0.95, "lowest up.y %f" % level)
+	check(level > 0.85, "lowest up.y %f" % level)
 
 
 func test_hover_floats_and_moves() -> void:

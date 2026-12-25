@@ -73,6 +73,17 @@ static func _slope(p: Vector2, top: Vector2, foot: Vector2, width: float) -> flo
 	return HIGH * (1.0 - maxf(t, 0.0)) * (1.0 - smoothstep(0.0, 1.3, side))
 
 
+## Distance from the middle at which the cliffs begin to rise.
+func _cliff_foot(dir: Vector2) -> float:
+	return RADIUS + 5.0 * _noise.get_noise_2d(dir.x * 45.0, dir.y * 45.0)
+
+
+func _fence_point(angle: float) -> Vector3:
+	var dir := Vector2.from_angle(angle)
+	var reach := _cliff_foot(dir) + 2.2
+	return Vector3(dir.x * reach, 0, dir.y * reach)
+
+
 func _raw_height(x: float, z: float) -> float:
 	var p := Vector2(x, z)
 	var r := p.length()
@@ -90,7 +101,7 @@ func _raw_height(x: float, z: float) -> float:
 	h = maxf(h, _slope(p, Vector2(-14, -16), Vector2(3, -16), 8.5))
 	h = maxf(h, _slope(p, Vector2(18, 7), Vector2(18, 24), 9.0))
 	var dir := p / maxf(r, 0.001)
-	var out := r - RADIUS - 5.0 * _noise.get_noise_2d(dir.x * 45.0, dir.y * 45.0) - rough * 1.6
+	var out := r - _cliff_foot(dir) - rough * 1.6
 	if out > 0.0:
 		var step := floorf(out / 11.0)
 		var part := out - step * 11.0
@@ -155,10 +166,16 @@ func _build_terrain(kit: ArenaKit, ground: Material) -> void:
 		out.tangents[i * 4] = 1.0
 		out.tangents[i * 4 + 3] = 1.0
 
-	# Invisible fence on the first bench: nothing should leave the canyon.
-	for i in 24:
-		var turn := Basis(Vector3.UP, i * TAU / 24)
-		kit.solid_box(Transform3D(turn, turn * Vector3(0, 22, RADIUS + 6.5)), Vector3(12.5, 44, 2))
+	# Invisible fence halfway up the first cliff. Robots thrown onto the bench could not get back.
+	const PANELS := 64
+	for i in PANELS:
+		var a := _fence_point(i * TAU / PANELS)
+		var b := _fence_point((i + 1) * TAU / PANELS)
+		var outward := (b - a).cross(Vector3.UP).normalized()
+		if outward.dot(a) < 0.0:
+			outward = -outward
+		kit.solid_box(Transform3D(Basis.looking_at(-outward), (a + b) * 0.5 + outward + Vector3.UP * 22.0),
+			Vector3(a.distance_to(b) + 0.6, 44, 2))
 
 
 func _build_rocks(kit: ArenaKit, stone: Material) -> void:

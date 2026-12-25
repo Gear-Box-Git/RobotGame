@@ -65,10 +65,11 @@ func bounds() -> AABB:
 
 ## 0 is safe, 1 is where a robot gets hurt or falls. Hazards count from their warning on and
 ## keep a small value while idle, so that bots prefer not to park there.
-func danger_at(pos: Vector3) -> float:
+func danger_at(pos: Vector3, with_hazards := true) -> float:
 	var worst := _edge_danger(pos)
-	for hazard in hazards:
-		worst = maxf(worst, hazard.danger(pos, clock))
+	if with_hazards:
+		for hazard in hazards:
+			worst = maxf(worst, hazard.danger(pos, clock))
 	return clampf(worst, 0.0, 1.0)
 
 

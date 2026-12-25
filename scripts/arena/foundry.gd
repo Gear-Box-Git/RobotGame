@@ -96,7 +96,7 @@ func _build_walls(kit: ArenaKit, wall: Material, trim: Material, stripes: Materi
 		# Local +Z looks into the pit.
 		var xf := Transform3D(Basis(-along, Vector3.UP, -outward), (a + b) * 0.5)
 		kit.box(wall, xf * Transform3D(Basis.IDENTITY, Vector3(0, WALL * 0.5, -0.6)), Vector3(length + 0.5, WALL, 1.2), STEEL * 1.15)
-		kit.solid_box(xf * Transform3D(Basis.IDENTITY, Vector3(0, 7, -1.5)), Vector3(length + 3.0, 16, 3.0))
+		kit.solid_box(xf * Transform3D(Basis.IDENTITY, Vector3(0, 14, -1.5)), Vector3(length + 3.0, 30, 3.0))
 		kit.box(trim, xf * Transform3D(Basis.IDENTITY, Vector3(0, WALL + 0.12, -0.55)), Vector3(length + 0.45, 0.24, 1.5), RUST * 1.2)
 		kit.box(stripes, xf * Transform3D(Basis.IDENTITY, Vector3(0, WALL - 0.32, 0.03)), Vector3(length, 0.42, 0.06), YELLOW)
 		kit.box(trim, xf * Transform3D(Basis.IDENTITY, Vector3(0, 0.14, 0.04)), Vector3(length, 0.28, 0.08), DARK)

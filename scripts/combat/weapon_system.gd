@@ -580,7 +580,7 @@ static func _impulse_at(body: Robot, impulse: Vector3, at: Vector3, lever: float
 		return
 	var center := PhysicsServer3D.body_get_direct_state(body.get_rid()).center_of_mass
 	impulse = impulse.limit_length(body.mass * MAX_KICK)
-	body.apply_impulse(impulse, center.lerp(at - body.global_position, lever))
+	body.kick(impulse, (at - body.global_position - center) * lever)
 
 
 # ---- Events, for visuals on every machine and for reload bars on clients
