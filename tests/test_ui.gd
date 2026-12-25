@@ -292,3 +292,34 @@ func test_kill_feed_keeps_names_and_expires() -> void:
 	feed._process(HudFeed.LIFE + 0.1)
 	check_eq(feed.lines.size(), 0)
 	_stop_hud()
+
+
+func test_hud_draws_only_what_changed() -> void:
+	_start_hud()
+	var robot := _robot(1)
+	_game.local_robot = robot
+	await _state(Match.State.FIGHT)
+	var vitals := _widget(HudVitals) as HudVitals
+	await _frames(4)
+	var drawn: Dictionary[HudLayer, int] = {}
+	for layer in vitals._layers:
+		drawn[layer] = 0
+		layer.draw.connect(func() -> void: drawn[layer] += 1)
+	await _frames(5)
+	check_eq(drawn[vitals._blocks], 0, "nothing happened")
+	robot.parts[1].hp *= 0.5
+	await _frames()
+	check_eq(drawn[vitals._blocks], 1, "a damaged part")
+	check(drawn[vitals._gauges[&"HULL"]] > 0, "the hull bar")
+	check_eq(drawn[vitals._gauges[&"SHIELD"]] + drawn[vitals._dial], 0, "the rest stays")
+	robot.alive = false
+	await _frames()
+	check(vitals._blocks.look.is_empty() and vitals.look.is_empty(), "gone with the robot")
+	_stop_hud()
+
+
+## Godot skips a Control whose own box is off the screen.
+func test_name_tags_fit_their_box() -> void:
+	var longest := HudWidget.fit("W".repeat(60), &"bold", 17, 200.0)
+	check(HudWidget.text_width(longest, &"bold", 17) * 0.5 + 6.0 <= HudTags.REACH.x, "name")
+	check(HudTags.BAR.x * 0.5 + 2.0 <= HudTags.REACH.x, "bar")

@@ -4,20 +4,34 @@ extends HudWidget
 
 const BAR := Vector2(96, 7)
 const SIGHT_INTERVAL := 0.15
+## From the middle of a mark to its corner. Godot skips a Control whose own box is off the screen,
+## whatever it draws outside, so the box must hold the longest name.
+const REACH := Vector2(110, 40)
+## Seconds between looks at a robot's health and shield. A hit shows at once.
+const READ_INTERVAL := 0.1
 
 var _sight_wait := 0.0
 var _hidden: Dictionary[int, bool] = {}
 var _alpha: Dictionary[int, float] = {}
 ## One per robot. The camera moves all the time, so these are moved and seldom drawn again.
 var _marks: Dictionary[int, HudLayer] = {}
+## When each mark's contents are due to be read again, on `_clock`.
+var _read_at: Dictionary[int, float] = {}
+var _clock := 0.0
+
+
+func _ready() -> void:
+	GameEvents.hit.connect(func(id: int, _part: int, _amount: float, _pos: Vector3, _source: int) -> void: _read_at.erase(id))
 
 
 func reset() -> void:
 	_hidden.clear()
 	_alpha.clear()
+	_read_at.clear()
 
 
 func _advance(delta: float) -> void:
+	_clock += delta
 	if not hud.has_game():
 		return
 	for id: int in hud.game.robots:
@@ -63,9 +77,17 @@ func _refresh() -> void:
 			_marks[id].visible = false
 	for id: int in hud.game.robots:
 		if not _marks.has(id):
-			_marks[id] = add_layer(_paint_mark)
+			_marks[id] = _add_mark()
 		# Showing a hidden mark draws it again, so `visible` is set once, to the final value.
 		_marks[id].visible = _place(_marks[id], id, me, camera, screen)
+
+
+func _add_mark() -> HudLayer:
+	var mark := add_layer(_paint_mark)
+	mark.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	mark.size = REACH * 2.0
+	mark.pivot_offset = REACH
+	return mark
 
 
 ## Moves the mark to its robot. False when it has nothing to show.
@@ -88,11 +110,12 @@ func _place_tag(mark: HudLayer, id: int, robot: Robot, camera: Camera3D, middle:
 		return false
 	var at := camera.unproject_position(middle + Vector3.UP * 1.5)
 	at.y = maxf(at.y, 130.0)
-	mark.position = at.round()
+	mark.position = at.round() - REACH
 	mark.rotation = 0.0
 	mark.modulate.a = alpha * clampf(1.25 - camera.global_position.distance_to(middle) / 90.0, 0.45, 1.0)
-	mark.redraw_for([true, hud.color_of(id), hud.name_of(id), clampf(robot.health_fraction(), 0.0, 1.0),
-		clampf(robot.shield / robot.shield_max, 0.0, 1.0) if robot.shield_max > 0.0 else 0.0])
+	if _is_due(mark, id, true):
+		mark.redraw_for([true, hud.color_of(id), hud.name_of(id), clampf(robot.health_fraction(), 0.0, 1.0),
+			clampf(robot.shield / robot.shield_max, 0.0, 1.0) if robot.shield_max > 0.0 else 0.0])
 	return true
 
 
@@ -105,15 +128,24 @@ func _place_arrow(mark: HudLayer, id: int, camera: Camera3D, target: Vector3) ->
 	if direction.length() < 0.001:
 		direction = Vector2.DOWN
 	direction = direction.normalized()
-	mark.position = size * 0.5 + direction * Vector2(size.x * 0.36, size.y * 0.33)
+	mark.position = size * 0.5 + direction * Vector2(size.x * 0.36, size.y * 0.33) - REACH
 	mark.rotation = direction.angle()
 	mark.modulate.a = 1.0
-	mark.redraw_for([false, hud.color_of(id)])
+	if _is_due(mark, id, false):
+		mark.redraw_for([false, hud.color_of(id)])
 
 
-## Drawn around the origin; an arrow points to the right.
+func _is_due(mark: HudLayer, id: int, as_tag: bool) -> bool:
+	if _clock < _read_at.get(id, 0.0) and not mark.look.is_empty() and mark.look[0] == as_tag:
+		return false
+	_read_at[id] = _clock + READ_INTERVAL
+	return true
+
+
+## Drawn around the middle of its box; an arrow points to the right.
 func _paint_mark(on: HudLayer) -> void:
 	var color: Color = on.look[1]
+	on.draw_set_transform(REACH)
 	var dark := Color(0.02, 0.025, 0.035)
 	if not on.look[0]:
 		on.draw_colored_polygon(PackedVector2Array([Vector2(20, 0), Vector2(-8, -14.5), Vector2(-8, 14.5)]), Color(dark, 0.6))

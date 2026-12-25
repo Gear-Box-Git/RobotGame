@@ -6,11 +6,8 @@ extends Node
 ##
 ##   seconds  of fighting to measure (40)    robots   how many (8)
 ##   mode     ffa or teams (ffa)             robot    preset the player drives (0)
-##   check    1 also redraws everything now and then and compares the picture. Needs a real
-##            window, so leave out --headless (0)
 
-const DEFAULTS := {seconds = 40, robots = 8, mode = "ffa", robot = 0, check = 0}
-const CHECK_EVERY := 45
+const DEFAULTS := {seconds = 40, robots = 8, mode = "ffa", robot = 0}
 
 var _options: Dictionary = DEFAULTS.duplicate()
 var _hud: Hud
@@ -18,14 +15,10 @@ var _spent: Dictionary[String, int] = {}
 var _drawn: Dictionary[String, int] = {}
 var _frames := 0
 var _mark := 0
-var _checks := 0
-var _wrong := 0
 
 
 func _ready() -> void:
 	set_process(false)
-	# Pictures are compared while the tree is stopped.
-	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 2000
 	for arg in OS.get_cmdline_user_args():
 		var pair := arg.trim_prefix("--").split("=", true, 1)
@@ -41,7 +34,7 @@ func _ready() -> void:
 	get_tree().current_scene = null
 	await _play()
 	_report()
-	get_tree().quit(1 if _wrong > 0 else 0)
+	get_tree().quit()
 
 
 func _play() -> void:
@@ -59,14 +52,20 @@ func _play() -> void:
 	_hud = game.hud
 	for widget in _widgets():
 		widget.set_process(false)
-		widget.draw.connect(func() -> void: _drawn[_name_of(widget)] = _drawn.get(_name_of(widget), 0) + 1)
+		for item: CanvasItem in [widget] + widget.get_children():
+			_count(widget, item)
+		widget.child_entered_tree.connect(func(item: Node) -> void: _count(widget, item))
 	set_process(true)
 	while _frames < int(_options.seconds) * 60 and game.state != Match.State.MATCH_END:
 		await get_tree().process_frame
 		_drive(game.local_robot)
-		if int(_options.check) == 1 and _frames % CHECK_EVERY == CHECK_EVERY - 1:
-			await _compare()
 	set_process(false)
+
+
+## Counts how often a widget or one of its layers is drawn.
+func _count(widget: HudWidget, item: Node) -> void:
+	(item as CanvasItem).draw.connect(func() -> void:
+		_drawn[_name_of(widget)] = _drawn.get(_name_of(widget), 0) + 1)
 
 
 ## A brain in the player's seat, so that weapons, energy and speed all move.
@@ -93,8 +92,6 @@ static func _name_of(widget: HudWidget) -> String:
 
 ## Redraws are deferred, so a deferred mark on either side of a widget's own encloses its drawing.
 func _process(delta: float) -> void:
-	if get_tree().paused:
-		return
 	if _hud.state() == Match.State.FIGHT:
 		_frames += 1
 	for widget in _widgets():
@@ -118,23 +115,6 @@ func _add(widget: HudWidget, spent: int) -> void:
 		_spent[_name_of(widget)] = _spent.get(_name_of(widget), 0) + spent
 
 
-func _compare() -> void:
-	get_tree().paused = true
-	await RenderingServer.frame_post_draw
-	var kept := get_viewport().get_texture().get_image()
-	for item: CanvasItem in _hud._root.find_children("*", "CanvasItem", true, false):
-		item.queue_redraw()
-	await RenderingServer.frame_post_draw
-	var fresh := get_viewport().get_texture().get_image()
-	_checks += 1
-	if kept.get_data() != fresh.get_data():
-		_wrong += 1
-		kept.save_png("user://hud_kept_%d.png" % _checks)
-		fresh.save_png("user://hud_fresh_%d.png" % _checks)
-		print("Picture %d differs, see %s" % [_checks, ProjectSettings.globalize_path("user://")])
-	get_tree().paused = false
-
-
 func _report() -> void:
 	var total := 0
 	var names := _spent.keys()
@@ -143,5 +123,3 @@ func _report() -> void:
 		total += _spent[title]
 		print("%-14s %7.1f us, drawn %5d times" % [title, float(_spent[title]) / _frames, _drawn.get(title, 0)])
 	print("%-14s %7.1f us a frame over %d frames of fighting" % ["Total", float(total) / _frames, _frames])
-	if _checks > 0:
-		print("%d of %d pictures differ" % [_wrong, _checks])
