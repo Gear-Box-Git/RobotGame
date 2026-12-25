@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+<path d="M10,2 L62,2 L62,54 L54,62 L2,62 L2,10 z" fill="#1c212b"/>
+<path d="M30,7 L34,7 L34,16 L30,16 z" fill="#94a0b5"/>
+<path d="M28,5 L36,5 L36,10 L28,10 z" fill="#ff7a1a"/>
+<path d="M6,28 L13,25 L13,43 L6,40 z" fill="#94a0b5"/>
+<path d="M58,28 L51,25 L51,43 L58,40 z" fill="#94a0b5"/>
+<path d="M19,15 L45,15 L52,22 L52,44 L43,55 L21,55 L12,44 L12,22 z" fill="#ff7a1a"/>
+<path d="M12,38 L52,38 L52,44 L43,55 L21,55 L12,44 z" fill="#c9560a"/>
+<path d="M16,24 L48,24 L48,31 L43,36 L21,36 L16,31 z" fill="#12151b"/>
+<path d="M20,27 L29,29 L29,33 L22,33 z" fill="#e8ecf3"/>
+<path d="M44,27 L35,29 L35,33 L42,33 z" fill="#e8ecf3"/>
+<path d="M22,43 L25,43 L25,50 L22,50 z" fill="#12151b"/>
+<path d="M28,43 L31,43 L31,50 L28,50 z" fill="#12151b"/>
+<path d="M34,43 L37,43 L37,50 L34,50 z" fill="#12151b"/>
+<path d="M40,43 L43,43 L43,50 L40,50 z" fill="#12151b"/>
+</svg>
