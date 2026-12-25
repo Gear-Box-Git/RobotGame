@@ -40,11 +40,14 @@ var info: Dictionary = {}
 var closing := false
 
 var replicator: MatchReplicator
+var loader: MatchLoader
 var player: PlayerControl
 var hud: Hud
 var notice: ConnectionNotice
 
-var loading_timeout := 20.0
+## How long the others wait for a slow computer, from when the host has loaded. It joins the running
+## round if it takes longer.
+var loading_timeout := 45.0
 var countdown_time := 3.0
 var round_end_time := 4.0
 
@@ -78,8 +81,6 @@ func _ready() -> void:
 	# Input and bots must act before the robots simulate in the same tick.
 	process_physics_priority = -100
 	_capture_roster()
-	PartVisuals.warm_up()
-	_build_arena()
 
 	replicator = MatchReplicator.new()
 	replicator.name = "Replicator"
@@ -90,6 +91,9 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.name = "Hud"
 	hud.game = self
+	loader = MatchLoader.new()
+	loader.name = "Loader"
+	loader.game = self
 
 	Net.session_ended.connect(_on_session_ended)
 	if is_host:
@@ -100,6 +104,7 @@ func _ready() -> void:
 	add_child(replicator)
 	add_child(player)
 	add_child(hud)
+	add_child(loader)
 	if not is_host:
 		notice = ConnectionNotice.new()
 		notice.name = "ConnectionNotice"
@@ -107,6 +112,7 @@ func _ready() -> void:
 		add_child(notice)
 	_apply_state(State.LOADING, loading_timeout, _make_info(loading_timeout))
 	replicator.start()
+	loader.run()
 
 
 func _physics_process(delta: float) -> void:
@@ -114,7 +120,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if arena != null and round_number > 0:
 		arena.clock += delta
-	time_left = maxf(time_left - delta, 0.0)
+	if state != State.LOADING or loader.done:
+		time_left = maxf(time_left - delta, 0.0)
 	if not is_host:
 		return
 	server_time += delta
@@ -124,7 +131,7 @@ func _physics_process(delta: float) -> void:
 	_send_scores(delta)
 	match state:
 		State.LOADING:
-			if time_left <= 0.0 or replicator.everyone_loaded(human_ids()):
+			if loader.done and (time_left <= 0.0 or replicator.everyone_loaded(human_ids())):
 				_begin_round()
 		State.COUNTDOWN:
 			if time_left <= 0.0:
@@ -178,6 +185,15 @@ func request_leave() -> void:
 		App.goto(next)
 	else:
 		Net.return_to_lobby()
+
+
+## The people whose machines are still loading, as far as this one knows.
+func waiting_for() -> Array[int]:
+	var out: Array[int] = []
+	for id: int in Net.players:
+		if not Net.players[id].get("bot", false) and not replicator.loaded.has(id) and not (id == local_id and loader.done):
+			out.append(id)
+	return out
 
 
 func can_rematch() -> bool:
@@ -393,7 +409,7 @@ func _apply_state(new_state: State, seconds: float, new_info: Dictionary) -> voi
 	state = new_state
 	time_left = seconds
 	info = new_info
-	if is_host:
+	if is_host and arena != null:
 		arena.simulate = state == State.FIGHT
 	for robot: Robot in robots.values():
 		robot.controls_enabled = state == State.FIGHT
@@ -500,7 +516,7 @@ func client_robot_destroyed(id: int, killer_id: int) -> void:
 
 # --- Building a round --------------------------------------------------------
 
-func _build_arena() -> void:
+func build_arena() -> void:
 	if _round_root != null:
 		# Out of the tree at once, so the new nodes can take over the names.
 		remove_child(_round_root)
@@ -522,7 +538,7 @@ func _build_round(spawns: Array) -> void:
 	Projectile.clear_all()
 	local_robot = null
 	if _arena_used:
-		_build_arena()
+		build_arena()
 	_arena_used = true
 	arena.clock = 0.0
 	for spawn: Array in spawns:
@@ -531,7 +547,7 @@ func _build_round(spawns: Array) -> void:
 
 
 func _spawn(id: int, team: int, place: Transform3D) -> void:
-	var robot: Robot = robot_factory.call(_blueprint(id), id, player_name(id), is_host)
+	var robot: Robot = robot_factory.call(blueprint_of(id), id, player_name(id), is_host)
 	robot.team = team
 	robot.transform = place
 	robot.input.aim = place * Vector3(0, 1, -30)
@@ -561,7 +577,7 @@ func _on_robot_gone(id: int, robot: Robot) -> void:
 		local_robot = null
 
 
-func _blueprint(id: int) -> RobotBlueprint:
+func blueprint_of(id: int) -> RobotBlueprint:
 	var bp := RobotBlueprint.from_dict(_roster[id].get("blueprint")) if _roster.has(id) else null
 	if bp == null or not bp.validate().is_empty():
 		bp = Presets.all()[0]
@@ -593,7 +609,7 @@ func _choose_spawns(ids: Array[int]) -> Array:
 		# Only with more robots than points: stack them, physics sorts it out.
 		var level: int = used.get(chosen[id], 0)
 		used[chosen[id]] = level + 1
-		place.origin.y += standing_height(_blueprint(id)) + 0.1 + level * 4.0
+		place.origin.y += standing_height(blueprint_of(id)) + 0.1 + level * 4.0
 		out.append([id, side_of(id) if is_teams() else i, place])
 	return out
 

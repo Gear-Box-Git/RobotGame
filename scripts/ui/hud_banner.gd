@@ -62,8 +62,6 @@ func _refresh() -> void:
 		redraw_for([])
 		return
 	match _state:
-		Match.State.LOADING:
-			redraw_for([_state])
 		Match.State.COUNTDOWN:
 			var left := hud.game.time_left
 			var since := float(ceili(left)) - left
@@ -82,10 +80,6 @@ func _draw() -> void:
 	if look.is_empty():
 		return
 	match _state:
-		Match.State.LOADING:
-			draw_rect(Rect2(Vector2.ZERO, size), Color(UiTheme.BG, 0.85))
-			label(size * 0.5, "GET READY", &"title", 60, UiTheme.TEXT, 0)
-			label(size * 0.5 + Vector2(0, 40), "Waiting for all players to load", &"body", 20, UiTheme.MUTED, 0)
 		Match.State.COUNTDOWN:
 			_draw_countdown()
 		Match.State.FIGHT:

@@ -8,6 +8,7 @@ const MAX_FLIGHTS := 48
 const MAX_STREAMS := 8
 const MAX_THRUSTERS := 24
 const SIGHT := 140.0
+const WARM_UP_PARTS := 5
 const PLASMA := Color(0.9, 0.55, 1.8, 0.95)
 const LASER := Color(1.0, 0.13, 0.3)
 const SHIELD := Color(0.25, 0.65, 1.0)
@@ -81,7 +82,8 @@ var _recent: Dictionary = {}
 var _clock := 0.0
 var _poll := 0.0
 var _scene: Node
-var _warm_frames := -1
+## Part of the warm-up to draw in this frame, or -1.
+var _warm_part := -1
 var _local_robot: Variant
 var _rng := RandomNumberGenerator.new()
 
@@ -316,13 +318,12 @@ func _process(delta: float) -> void:
 	if scene != _scene:
 		_scene = scene
 		clear()
-		_warm_frames = 3 if scene is Match else -1
 	_particles.step(delta)
 	for batch: FxBatch in [_beams, _glows, _rings, _scorches, _bubbles]:
 		batch.step(delta)
-	if _warm_frames > 0 and get_viewport().get_camera_3d() != null:
-		_warm_frames -= 1
-		_warm_up()
+	if _warm_part >= 0 and get_viewport().get_camera_3d() != null:
+		_warm_up(_warm_part)
+	_warm_part = -1
 	_update_flashes(delta)
 	_update_flights(delta)
 	_update_streams()
@@ -365,20 +366,27 @@ func clear() -> void:
 		flash.light.visible = false
 
 
-## Draws one invisible-sized copy of everything before the fight, because compiling a
-## shader at the first explosion would show as a hitch.
-func _warm_up() -> void:
+## Draws invisible-sized copies of everything before the fight, because compiling a shader at the
+## first explosion would show as a hitch. Call once a frame for each `part` of WARM_UP_PARTS, since
+## everything at once takes seconds.
+func warm_up(part: int) -> void:
+	_warm_part = part
+
+
+func _warm_up(part: int) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var pos := camera.global_position - camera.global_basis.z * 4.0
-	for kind in FxEmitters.CAPS.size():
+	for kind in range(part, FxEmitters.CAPS.size(), WARM_UP_PARTS):
 		if kind < FxEmitters.FLAME:
 			_particles.burst(kind, pos, Vector3.UP, 0.002, Color.WHITE, 0.0)
-		elif _warm_frames == 2:
+		else:
 			_particles.release(_particles.hold(kind, Transform3D(Basis.IDENTITY, pos), 0.002))
 	var tiny := Transform3D(Basis.from_scale(Vector3.ONE * 0.002), pos)
-	for batch: FxBatch in [_beams, _glows, _rings, _scorches, _bubbles]:
-		batch.add(tiny, Color(1, 1, 1, 0.02), Color(0.001, 0, 0, 0), 0.0)
-	_light(pos, Color.WHITE, 0.01, 0.1, 0.05)
+	var batches: Array[FxBatch] = [_beams, _glows, _rings, _scorches, _bubbles]
+	for i in range(part, batches.size(), WARM_UP_PARTS):
+		batches[i].add(tiny, Color(1, 1, 1, 0.02), Color(0.001, 0, 0, 0), 0.0)
+	if part == WARM_UP_PARTS - 1:
+		_light(pos, Color.WHITE, 0.01, 0.1, 0.05)
 
 
 func _update_flashes(delta: float) -> void:
