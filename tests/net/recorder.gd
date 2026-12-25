@@ -37,6 +37,8 @@ var blueprints: Dictionary[int, Dictionary] = {}
 ## Clients: frames looked at, jumps, worst jump in metres, frames without fresh snapshots
 var frames := 0
 var jumps: Array = []
+## The same for the player's own, predicted robot.
+var own_jumps: Array = []
 var starved := 0
 
 var _last: Dictionary[int, Array] = {}
@@ -62,7 +64,7 @@ func _ready() -> void:
 
 func report() -> Dictionary:
 	return {events = events, lossy = lossy, states = states, scores = scores, ticks = ticks, samples = samples,
-		blueprints = blueprints, frames = frames, jumps = jumps, starved = starved, errors = errors.lines}
+		blueprints = blueprints, frames = frames, jumps = jumps, own_jumps = own_jumps, starved = starved, errors = errors.lines}
 
 
 static func game() -> Match:
@@ -117,7 +119,15 @@ func _look(match_now: Match) -> void:
 		hazards.append(hazard.global_basis.x)
 	var into: Dictionary[int, Array] = ticks if match_now.is_host else samples
 	into.get_or_add(match_now.epoch, []).append([match_now.server_time, match_now.arena.clock, robots, hazards,
-		_shown_time(match_now), match_now.state, match_now.time_left])
+		_shown_time(match_now), match_now.state, match_now.time_left, _predicted(match_now)])
+
+
+## [id, host time shown] of the robot this machine predicts, or nothing.
+static func _predicted(match_now: Match) -> Array:
+	var own := match_now.local_robot
+	if own == null or own.prediction == null or not own.prediction.active:
+		return []
+	return [own.robot_id, own.prediction.shown_time()]
 
 
 ## The host time that the puppets are showing right now.
@@ -142,7 +152,8 @@ func _process(delta: float) -> void:
 		if not robot.alive or robot._frames.is_empty():
 			_last.erase(id)
 			continue
-		var pos := robot.core_position()
+		var predicted := robot.prediction != null and robot.prediction.active
+		var pos := robot.get_global_transform_interpolated() * (robot.global_transform.affine_inverse() * robot.core_position())
 		if _last.has(id):
 			frames += 1
 			var was: Array = _last[id]
@@ -150,7 +161,7 @@ func _process(delta: float) -> void:
 			var speed := maxf(robot.linear_velocity.length(), (was[1] as Vector3).length()) + spin
 			var extra := pos.distance_to(was[0]) - speed * maxf(delta, 0.001)
 			if extra > JUMP:
-				jumps.append([snappedf(extra, 0.01), id, match_now.epoch, snappedf(delta, 0.001), snappedf(speed, 0.1)])
-			if Robot._now() + robot._clock_offset - Robot.INTERPOLATION_DELAY > robot._frames[-1].time + Robot.MAX_EXTRAPOLATION:
+				(own_jumps if predicted else jumps).append([snappedf(extra, 0.01), id, match_now.epoch, snappedf(delta, 0.001), snappedf(speed, 0.1)])
+			if not predicted and Robot._now() + robot._clock_offset - Robot.INTERPOLATION_DELAY > robot._frames[-1].time + Robot.MAX_EXTRAPOLATION:
 				starved += 1
 		_last[id] = [pos, robot.linear_velocity]

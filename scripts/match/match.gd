@@ -42,6 +42,7 @@ var closing := false
 var replicator: MatchReplicator
 var player: PlayerControl
 var hud: Hud
+var notice: ConnectionNotice
 
 var loading_timeout := 20.0
 var countdown_time := 3.0
@@ -99,6 +100,11 @@ func _ready() -> void:
 	add_child(replicator)
 	add_child(player)
 	add_child(hud)
+	if not is_host:
+		notice = ConnectionNotice.new()
+		notice.name = "ConnectionNotice"
+		notice.game = self
+		add_child(notice)
 	_apply_state(State.LOADING, loading_timeout, _make_info(loading_timeout))
 	replicator.start()
 

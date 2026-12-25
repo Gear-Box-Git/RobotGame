@@ -131,23 +131,76 @@ func _close() -> void:
 	await get_tree().process_frame
 
 
-func test_probe() -> void:
-	for line: Array in [[0, 0, 0.0], [1, 1, 0.0], [2, 1, 0.03], [6, 2, 0.03]]:
-		for preset in Presets.all().size():
-			await _start(preset, line[0], line[1], line[2])
-			await _run(60, _pressing(1.0))
-			await _run(40, _pressing(1.0, 1.0))
-			await _run(30, _pressing(1.0, -1.0, true))
-			await _run(20, _pressing(0.0))
-			await _run(40, _pressing(-1.0, 0.5))
-			var calm := _errors()
-			var calm_step := _worst_step()
-			var t := now
-			host.kick(Vector3(3, 4, 0) * host.mass, Vector3(0, 0, 0.3))
-			await _run(60, _pressing(0.5))
-			await _run(20, _pressing(0.0))
-			var all := _errors(t)
-			print("%s %-12s 50%% %.3f 95%% %.3f max %.3f step %.3f | kick 50%% %.3f 95%% %.3f max %.3f step %.3f" % [line, Presets.all()[preset].name,
-				calm[calm.size() / 2], calm[calm.size() * 95 / 100], calm[-1], calm_step, all[all.size() / 2], all[all.size() * 95 / 100], all[-1], _worst_step()])
-			await _close()
-	check(true, "")
+func test_answers_the_controls_at_once() -> void:
+	await _start(0, 3, 0, 0.0)
+	var from := client.global_position
+	var host_from := host.global_position
+	await _run(4, _pressing(1.0))
+	check(client.linear_velocity.length() > 0.2, "the client moves within 4 ticks, %.2f m/s" % client.linear_velocity.length())
+	check(host.linear_velocity.length() < 0.1, "while the host has not heard of it yet")
+	await _run(30, _pressing(1.0))
+	check(client.global_position.distance_to(from) > host.global_position.distance_to(host_from) + 0.1, "and stays ahead")
+	await _close()
+
+
+func test_drives_like_the_host_over_a_bad_line() -> void:
+	for preset in Presets.all().size():
+		await _start(preset, 1, 1, 0.03)
+		await _run(60, _pressing(1.0))
+		await _run(40, _pressing(1.0, 1.0))
+		await _run(30, _pressing(1.0, -1.0, true))
+		await _run(20, _pressing(0.0))
+		var errors := _errors()
+		var usual := errors[errors.size() * 95 / 100]
+		check(errors.size() > 100 and usual < 0.15, "%s is within %.2f m" % [Presets.all()[preset].name, usual])
+		check(_worst_step() < 0.15, "%s never jerks, %.2f m" % [Presets.all()[preset].name, _worst_step()])
+		await _close()
+
+
+func test_blast_from_the_host_is_taken_over() -> void:
+	await _start(0, 1, 1, 0.0)
+	host.kick(Vector3(3, 4, 0) * host.mass, Vector3(0, 0, 0.3))
+	await _run(12, _pressing(0.0))
+	check(client.linear_velocity.length() > 2.0, "thrown as well")
+	check(_worst_step() < 0.2, "without a jump, %.2f m" % _worst_step())
+	await _run(80, _pressing(0.0))
+	check(client.global_position.distance_to(host.global_position) < 0.05, "both land in the same place")
+	check(client.global_basis.x.angle_to(host.global_basis.x) < 0.05, "facing the same way")
+	await _close()
+
+
+func test_teleport_is_followed_at_once() -> void:
+	await _start(0, 1, 0, 0.0)
+	host.global_position += Vector3(8, 1, 0)
+	await _run(10, _pressing(0.0))
+	check(client.global_position.distance_to(host.global_position) < 0.3, "off by %.2f m" % client.global_position.distance_to(host.global_position))
+	await _close()
+
+
+func test_lets_go_when_the_host_is_silent() -> void:
+	await _start(0, 1, 0, 0.0)
+	await _run(30, _pressing(1.0))
+	down.loss = 1.0
+	await _run(150, _pressing(1.0))
+	check(client.linear_velocity.length() < 0.5, "coasts to a stop, %.2f m/s" % client.linear_velocity.length())
+	down.loss = 0.0
+	await _run(60, _pressing(0.0))
+	check(client.global_position.distance_to(host.global_position) < 0.3, "finds the host again")
+	await _close()
+
+
+func test_boost_ends_with_the_hosts_energy() -> void:
+	var preset := Presets.all().find_custom(func(bp: RobotBlueprint) -> bool:
+		return bp.parts.any(func(part: RobotBlueprint.Placement) -> bool: return part.def().kind() == &"thruster"))
+	await _start(preset, 1, 0, 0.0)
+	host.energy = 3.0
+	await _run(10, _pressing(0.0, 0.0, true))
+	check(client.global_position.is_finite(), "still there")
+	await _run(50, _pressing(0.0, 0.0, true))
+	check(not host.boosting and not client.boosting, "out of energy on both, host %s client %s" % [host.boosting, client.boosting])
+	await _run(5, _pressing(0.0))
+	host.energy = host.energy_max
+	await _run(8, _pressing(0.0))
+	await _run(10, _pressing(0.0, 0.0, true))
+	check(host.boosting and client.boosting, "and works again after letting go")
+	await _close()

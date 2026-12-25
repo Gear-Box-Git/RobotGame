@@ -124,6 +124,9 @@ func shown_time() -> float:
 func _begin(truth: Robot.Frame) -> void:
 	active = true
 	_robot.freeze = false
+	# The others are shown in the past and cannot be pushed here, so bumping into them would mostly
+	# throw the robot off course. The host's word on a collision arrives soon enough.
+	_robot.collision_mask = Layers.WORLD
 	_robot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	_robot.global_transform = Transform3D(Basis(truth.rotation), truth.position)
 	_robot.linear_velocity = truth.velocity

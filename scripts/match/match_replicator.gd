@@ -25,6 +25,9 @@ const CHANNEL_INPUT := 2
 const CHANNEL_LOSSY := 3
 
 var game: Match
+## Client only: seconds since the last snapshot. Counted in ticks, so a hitch of this machine is
+## not mistaken for one of the network.
+var silence := 0.0
 
 var _peers: Array[int] = []
 var _reliable: Array = []
@@ -65,7 +68,9 @@ func _physics_process(delta: float) -> void:
 		flush()
 		if _tick % SNAPSHOT_TICKS == 0 and not _peers.is_empty():
 			_send_snapshots()
-	elif _connected():
+		return
+	silence = silence + delta if _acknowledged and game.state != Match.State.LOADING else 0.0
+	if _connected():
 		if not _acknowledged:
 			# The first frames build shaders and can take seconds; nobody should be fought meanwhile.
 			if _frames_drawn < LOADING_FRAMES:
@@ -299,6 +304,7 @@ func _closing() -> void:
 @rpc("authority", "call_remote", "unreliable_ordered", CHANNEL_SNAPSHOT)
 func _snapshot(epoch: int, time: float, clock: float, state: int, time_left: float,
 		answered_tick: int, entries: Array) -> void:
+	silence = 0.0
 	if epoch != game.epoch or game.closing:
 		return
 	game.server_time = time
