@@ -107,11 +107,12 @@ func _dummy(parts: Array, pos: Vector3, simulated := true) -> Dummy:
 		dummy.add_child(child)
 	source.free()
 	dummy.weapons.robot = dummy
-	dummy.weapons.rng.seed = 7
 	dummy.energy = 1000.0
 	dummy.position = pos
 	dummy.input.aim = pos + Vector3(0, 1, -30)
 	add_child(dummy)
+	# WeaponSystem picks a random seed when it enters the tree.
+	dummy.weapons.rng.seed = 7
 	return dummy
 
 
