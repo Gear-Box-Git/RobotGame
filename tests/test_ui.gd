@@ -147,6 +147,8 @@ func test_hud_survives_missing_data() -> void:
 	GameEvents.hit.emit(1, 0, 10.0, Vector3.ZERO, -1)
 	GameEvents.hit.emit(99, 0, 10.0, Vector3.ZERO, 98)
 	GameEvents.robot_destroyed.emit(77, 0, Vector3.ZERO)
+	_game.local_robot.weapons.free()
+	await _frames()
 	_game.robots[-1].free()
 	_game.local_robot.free()
 	await _frames(3)

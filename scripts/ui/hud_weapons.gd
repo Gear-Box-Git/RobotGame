@@ -10,7 +10,9 @@ func _draw() -> void:
 	var robot := hud.local_robot()
 	if robot == null or not robot.alive:
 		return
-	var ready := robot.weapons.readiness() if is_instance_valid(robot.weapons) else {} as Dictionary[int, float]
+	var ready: Dictionary[int, float] = {}
+	if is_instance_valid(robot.weapons):
+		ready = robot.weapons.readiness()
 	var rows := weapon_rows(robot, ready)
 	var y := size.y - EDGE - ROW.y
 	for i in range(mini(rows.size(), MAX_ROWS) - 1, -1, -1):
