@@ -21,8 +21,6 @@ const DIRECTIONS := 16
 const CONTACT_KINDS: Array[StringName] = [&"saw", &"drum", &"hammer", &"flipper", &"ram"]
 const GRUDGE_SECONDS := 6.0
 const WEAPON_REFRESH := 0.25
-## Deceleration every drive can manage, m/s2.
-const BRAKING := 10.0
 
 var robot: Robot
 var difficulty := Difficulty.NORMAL
@@ -43,6 +41,8 @@ var _guns: Array[Robot.PartState] = []
 var _contacts: Array[Robot.PartState] = []
 var _preferred_range := 20.0
 var _top_speed := 12.0
+## Deceleration it can count on, m/s2.
+var _braking := 7.0
 var _can_boost := false
 var _next_refresh := 0.0
 
@@ -70,6 +70,8 @@ var _clear_ahead := 0.0
 ## Speed at which it can still stop before the next hole or hazard straight ahead (or behind
 ## while reversing).
 var _speed_limit := INF
+## Standing in danger or sliding into it, so getting away beats everything else.
+var _in_danger := false
 var _last_way := Vector3.ZERO
 ## Points away from holes and hazards right beside the robot. Zero on open ground.
 var _edge_push := Vector3.ZERO
@@ -90,6 +92,7 @@ var _stuck_count := 0
 var _last_stuck := -100.0
 var _saving := false
 var _boosting := false
+var _fleeing := false
 
 
 func _init() -> void:
@@ -164,6 +167,7 @@ func _inspect_parts() -> void:
 	var speed_sum := 0.0
 	var movers := 0
 	var push := 0.0
+	var force := 0.0
 	var arcing := 0.0
 	var core_cell := robot.blueprint.parts[robot.blueprint.core_index()].cell
 	_size = 0.5
@@ -180,6 +184,7 @@ func _inspect_parts() -> void:
 				else:
 					movers += 1
 					speed_sum += stats.speed
+					force += stats.force
 			PartDef.Category.WEAPON:
 				if CONTACT_KINDS.has(stats.kind):
 					_contacts.append(part)
@@ -194,6 +199,8 @@ func _inspect_parts() -> void:
 						arcing += threat if stats.kind == &"projectile" else 0.0
 						range_sum += threat * _ideal_distance(stats)
 	_can_boost = push > 0.5
+	# Not all of the drive force reaches the ground, and there is a moment's delay.
+	_braking = clampf(force / maxf(robot.mass, 1.0) * 0.55, 3.5, 8.0)
 	_top_speed = speed_sum / movers if movers > 0 else 0.0
 	if ranged <= contact:
 		style = Style.CHARGE
@@ -341,11 +348,13 @@ func _plan() -> void:
 	_edge_push = Vector3.ZERO
 	for i in 8:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 8.0)
-		_edge_push -= dir * _danger_at(here, dir, _size + 1.0)
+		# Faint danger marks places not to linger, which is no reason to shy away.
+		_edge_push -= dir * maxf(_danger_at(here, dir, _size + 1.0) - 0.4, 0.0) / 0.6
 	_edge_push = _edge_push.limit_length(1.0)
 	var want := Vector3.ZERO
 	var away_from_hole := _way_out(here)
-	if away_from_hole != Vector3.ZERO:
+	_in_danger = away_from_hole != Vector3.ZERO
+	if _in_danger:
 		_move = away_from_hole
 		_reverse_ok = true
 		_clear_ahead = 0.0
@@ -374,8 +383,10 @@ func _wish(here: Vector3) -> Vector3:
 	var side := Vector3(-toward.z, 0.0, toward.x)
 	_gap = _measure_gap(distance)
 	if style == Style.CHARGE:
+		_fleeing = false
 		return _wish_charge(goal, here, toward, side, distance)
 	_grinding = 0.0
+	_fleeing = false
 	if not _sight and distance > 6.0:
 		if _time >= _detour_until:
 			_detour = -_detour if rng.randf() < 0.5 else _detour
@@ -390,8 +401,11 @@ func _wish(here: Vector3) -> Vector3:
 	_face = toward
 	var off := (distance - ideal) / maxf(ideal * 0.35, 2.0)
 	if style == Style.CIRCLE:
-		# Turrets keep firing sideways. Coming closer or pulling out bends the circle.
-		_reverse_ok = off < -1.0
+		# Turrets keep firing sideways and backwards, so it runs nose first: faster, and it can boost.
+		_reverse_ok = false
+		_fleeing = off < -1.0
+		if _fleeing:
+			return (-toward + side * _orbit * 0.5).normalized()
 		return (side * _orbit + toward * clampf(off, -1.3, 1.3)).normalized()
 	if off > 1.0:
 		return (toward + side * _orbit * 0.3).normalized()
@@ -422,7 +436,7 @@ func _wish_charge(goal: Vector3, here: Vector3, toward: Vector3, side: Vector3, 
 		_face = toward
 		return Vector3.ZERO
 	# Pushing against someone wears off: back away and take another run.
-	if _gap < 0.6 and robot.linear_velocity.length() < 2.5:
+	if _gap < 0.6 and robot.linear_velocity.distance_to(target.linear_velocity) < 2.5:
 		_grinding += PLAN_INTERVAL
 	else:
 		_grinding = maxf(_grinding - PLAN_INTERVAL * 0.5, 0.0)
@@ -527,11 +541,11 @@ func _safest(here: Vector3, want: Vector3) -> Vector3:
 
 ## Speed from which it can stop `free` metres on, with the nose still on safe ground.
 func _safe_speed(free: float) -> float:
-	return sqrt(BRAKING * 2.0 * maxf(free - _size - 0.3, 0.0))
+	return sqrt(_braking * 2.0 * maxf(free - _size - 0.3, 0.0))
 
 
-static func _stopping(speed: float) -> float:
-	return speed * 0.15 + speed * speed / (2.0 * BRAKING)
+func _stopping(speed: float) -> float:
+	return speed * 0.2 + speed * speed / (2.0 * _braking)
 
 
 ## Metres until a hole or hazard in that direction, or a wall if asked, at most `limit`.
@@ -555,7 +569,7 @@ func _way_out(here: Vector3) -> Vector3:
 	var velocity := robot.linear_velocity
 	velocity.y = 0.0
 	var speed := velocity.length()
-	var sliding := speed > 2.0 and _danger_at(here, velocity / speed, _stopping(speed) * 0.85 + _size * 0.5) > 0.9
+	var sliding := speed > 2.0 and _danger_at(here, velocity / speed, _stopping(speed) * 0.8 + _size * 0.5) > 0.9
 	if not sliding and _danger_at(here, Vector3.ZERO, 0.0) < 0.5:
 		return Vector3.ZERO
 	var best := Vector3.ZERO
@@ -660,8 +674,12 @@ func _drive() -> void:
 		if absf(angle) < 1.2:
 			along = maxf(along, 0.35)
 		var direction := -1.0 if _reversing else 1.0
-		var limit := _speed_limit / maxf(_top_speed, 1.0)
-		if robot.linear_velocity.dot(forward) * direction > _speed_limit + 1.0:
+		var along_speed := robot.linear_velocity.dot(forward) * direction
+		# Still sliding the other way: push back with all it has, whatever lies behind.
+		var limit := 1.0 if along_speed < -0.5 else _speed_limit / maxf(_top_speed, 1.0)
+		if _in_danger:
+			limit = maxf(limit, 0.4)
+		if along_speed > _speed_limit + 1.0 and not _in_danger:
 			input.throttle = -direction
 		else:
 			input.throttle = minf(effort * along * float(_skill.throttle), limit) * direction
@@ -680,7 +698,9 @@ func _wants_boost(angle: float, effort: float) -> bool:
 	var charge := robot.energy / robot.energy_max
 	var distance := robot.core_position().distance_to(_seen_pos)
 	var useful := distance > 2.5 and distance < 30.0 if style == Style.CHARGE else distance > _preferred_range * 1.8
-	_boosting = useful and _clear_ahead > minf(distance, 13.0) and charge > (0.2 if _boosting else 0.55)
+	if _fleeing:
+		useful = true
+	_boosting = useful and _clear_ahead > maxf(8.0 if _fleeing else minf(distance, 13.0), _stopping(robot.linear_velocity.length()) * 0.9) and charge > (0.2 if _boosting else 0.55)
 	return _boosting
 
 

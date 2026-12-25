@@ -60,11 +60,12 @@ static func _starter() -> RobotBlueprint:
 	return bp
 
 
-## Wide drum between four big wheels. Spins up on the way in and hits once, very hard.
+## Two stacked drums between four big wheels. Spins them up on the way in and hits very hard.
 static func _breaker() -> RobotBlueprint:
 	var bp := _new("Breaker", "f07818", "23262b", "f4e9d8", Vector3i(0, 1, 0))
-	put(bp, &"drum", Vector3i(0, 1, -4), FRONT, 2)
-	put(bp, &"armor_block", Vector3i(0, 1, -3), UP, 1)
+	for y: int in [1, 2]:
+		put(bp, &"drum", Vector3i(0, y, -4), FRONT, 2)
+		put(bp, &"block", Vector3i(0, y, -3), UP, 1)
 	pair(bp, &"beam", Vector3i(1, 1, -2))
 	pair(bp, &"beam", Vector3i(1, 1, 1))
 	for z: int in [-2, -1, 1, 2]:
@@ -72,7 +73,6 @@ static func _breaker() -> RobotBlueprint:
 	pair(bp, &"wheel_large", Vector3i(2, 1, -2), RIGHT, 1)
 	pair(bp, &"wheel_large", Vector3i(2, 1, 2), RIGHT, 1)
 	pair(bp, &"wedge", Vector3i(1, 2, -3))
-	put(bp, &"wedge", Vector3i(0, 2, -3))
 	put(bp, &"shield", Vector3i(0, 2, -1), UP, 2)
 	pair(bp, &"battery", Vector3i(1, 2, 1), UP, 1)
 	put(bp, &"gyro", Vector3i(0, 2, 1), UP, 1)
@@ -171,21 +171,24 @@ static func _hellmouth() -> RobotBlueprint:
 	return bp
 
 
-## A dart with saws on its cheeks, spikes on its nose and three thrusters behind.
+## A dart with three saws around its nose, spikes below them and three thrusters behind.
 static func _ripsaw() -> RobotBlueprint:
 	var bp := _new("Ripsaw", "f2c81e", "26282c", "e5383b", Vector3i(0, 0, 0))
 	for z: int in [-3, -2, -1, 1, 2]:
 		put(bp, &"block", Vector3i(0, 0, z), UP, 1 if absi(z) == 2 else 0)
-	put(bp, &"spike", Vector3i(0, 0, -4), FRONT, 2)
+	put(bp, &"block", Vector3i(0, 0, -4))
+	put(bp, &"spike", Vector3i(0, 0, -5), FRONT, 2)
 	pair(bp, &"beam", Vector3i(1, 0, -2))
 	pair(bp, &"beam", Vector3i(1, 0, 1))
 	pair(bp, &"spike", Vector3i(1, 0, -4), FRONT, 2)
+	# The saws stick out past the bumper, or the spikes would keep them off the enemy.
 	pair(bp, &"block", Vector3i(1, 1, -3))
-	pair(bp, &"saw", Vector3i(2, 1, -3), RIGHT, 2)
+	pair(bp, &"block", Vector3i(1, 1, -4))
+	pair(bp, &"saw", Vector3i(2, 1, -4), RIGHT, 2)
+	put(bp, &"saw", Vector3i(0, 1, -4), UP, 2)
 	for z: int in [-2, 0, 2]:
 		pair(bp, &"wheel_small", Vector3i(2, 0, z), RIGHT, 1)
 	put(bp, &"armor_block", Vector3i(0, 1, -2))
-	put(bp, &"saw", Vector3i(0, 2, -2), UP, 2)
 	pair(bp, &"thruster", Vector3i(1, 0, 3), BACK, 2)
 	put(bp, &"thruster", Vector3i(0, 0, 3), BACK, 2)
 	pair(bp, &"battery", Vector3i(1, 1, 1), UP, 1)

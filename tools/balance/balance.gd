@@ -83,6 +83,8 @@ var _causes: Array[Cause] = []
 var _projectiles: Dictionary[int, Array] = {}
 var _started_at := 0
 var _ticks := 0
+var _watched_ticks := -1
+var _watched_at := 0
 
 
 func _ready() -> void:
@@ -165,6 +167,19 @@ func _silence_presentation() -> void:
 				GameEvents.disconnect(info.name, connection.callable)
 
 
+## An error in the game code can stop a fight from starting. Give up instead of hanging.
+func _process(_delta: float) -> void:
+	if _ticks != _watched_ticks:
+		_watched_ticks = _ticks
+		_watched_at = Time.get_ticks_msec()
+	elif _started_at > 0 and Time.get_ticks_msec() - _watched_at > 15000:
+		printerr("Stuck in fight %d, see the errors above" % (_fight + 1))
+		if not _lengths.is_empty():
+			_report()
+		get_tree().quit(3)
+		set_process(false)
+
+
 func _next_fight() -> void:
 	set_physics_process(false)
 	if is_instance_valid(_stage):
@@ -189,6 +204,11 @@ func _next_fight() -> void:
 	_arena.simulate = true
 	_stage.add_child(_arena)
 	var spawns := _arena.spawn_points()
+	if spawns.size() < 2:
+		push_warning("Arena %s has no spawn points" % pairing[2])
+		for z: float in [18.0, -18.0]:
+			var at := Vector3(0, 0, z)
+			spawns.append(Transform3D(Basis.looking_at(-at), at))
 	for side in 2:
 		var bp := _presets[pairing[side]].duplicate_blueprint()
 		var robot := Robot.create(bp, side + 1, bp.name, true)
