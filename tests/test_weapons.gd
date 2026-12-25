@@ -341,7 +341,7 @@ func test_saw_damage_per_second() -> void:
 	var attacker := _bumper(&"saw")
 	var target := _dummy([], Vector3(0, 0, -1.05))
 	await physics_frames(61)
-	_near(target.damage, _stats(&"saw").damage, "one second", 10.0)
+	_near(target.damage, _stats(&"saw").damage, "one second", _stats(&"saw").damage * 0.11)
 	check(target.damage_calls <= 11, "damage is dealt in steps, got %d" % target.damage_calls)
 	check_eq(attacker.damage, 0.0, "own robot")
 	target.position.z = -2.0
@@ -416,8 +416,8 @@ func test_ram_damage_grows_with_speed() -> void:
 		attacker.free()
 		target.free()
 	check_eq(dealt[0], 0.0, "a nudge does nothing")
-	_near(dealt[1], _stats(&"spike").damage * 6.0, "6 m/s", 3.0)
-	_near(dealt[2], _stats(&"spike").damage * 12.0, "12 m/s", 5.0)
+	_near(dealt[1], _stats(&"spike").damage * 6.0, "6 m/s", 6.0)
+	_near(dealt[2], _stats(&"spike").damage * 12.0, "12 m/s", 10.0)
 
 
 func test_team_mates_are_spared_only_in_team_matches() -> void:

@@ -55,6 +55,7 @@ func _count(...args: Array) -> void:
 
 func _robot_is_stub() -> bool:
 	var robot := Robot.create(Presets.all()[0], 1, "Probe", true)
+	add_child(robot)
 	var stub := robot.get_snapshot().is_empty()
 	robot.free()
 	return stub

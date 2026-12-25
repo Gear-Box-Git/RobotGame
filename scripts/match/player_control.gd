@@ -172,7 +172,7 @@ func _update_spectating(delta: float) -> void:
 
 
 func _on_local_robot_changed(robot: Node3D) -> void:
-	_wreck_timer = 0.0
+	_wreck_timer = WRECK_TIME if robot != null else 0.0
 	_spectated = null
 	if robot != null:
 		_watch(robot as Robot)

@@ -90,36 +90,36 @@ static func _ensure() -> void:
 		{kind = &"thruster", force = 4200.0, energy = 28.0, fx = &"thruster"})
 
 	_add(&"machine_gun", "Machine Gun", C.WEAPON, 18, 75, 60, "Steady, accurate fire.",
-		{kind = &"hitscan", trigger = &"primary", fx = &"bullet", damage = 7.0, interval = 0.1,
+		{kind = &"hitscan", trigger = &"primary", fx = &"bullet", damage = 5.5, interval = 0.1,
 		spread = 1.2, pellets = 1, range = 70.0, energy = 1.6, impulse = 12.0})
 	_add(&"shotgun", "Scattergun", C.WEAPON, 24, 90, 75, "Brutal up close.",
 		{kind = &"hitscan", trigger = &"primary", fx = &"pellet", damage = 8.0, interval = 0.9,
 		spread = 6.0, pellets = 9, range = 24.0, energy = 14.0, impulse = 45.0})
 	_add(&"laser", "Laser", C.WEAPON, 20, 65, 85, "Pinpoint beam that eats energy.",
-		{kind = &"hitscan", trigger = &"primary", fx = &"laser", damage = 18.0, interval = 0.35,
+		{kind = &"hitscan", trigger = &"primary", fx = &"laser", damage = 21.0, interval = 0.35,
 		spread = 0.0, pellets = 1, range = 100.0, energy = 7.5, impulse = 0.0})
 	_add(&"cannon", "Cannon", C.WEAPON, 48, 130, 120, "Explosive shells with a heavy kick.",
 		{kind = &"projectile", trigger = &"primary", fx = &"shell", damage = 65.0, interval = 1.5,
 		spread = 0.4, speed = 55.0, gravity = 9.8, radius = 2.0, energy = 22.0, impulse = 700.0, homing = 0.0})
 	_add(&"rocket_pod", "Rocket Pod", C.WEAPON, 32, 85, 110, "Seeks a little. Secondary fire.",
-		{kind = &"projectile", trigger = &"secondary", fx = &"rocket", damage = 45.0, interval = 1.1,
+		{kind = &"projectile", trigger = &"secondary", fx = &"rocket", damage = 36.0, interval = 1.1,
 		spread = 1.5, speed = 30.0, gravity = 0.0, radius = 2.6, energy = 20.0, impulse = 500.0, homing = 1.4})
 	_add(&"flamethrower", "Flamethrower", C.WEAPON, 26, 80, 80, "Short range, burns through many parts.",
-		{kind = &"cone", trigger = &"primary", fx = &"flame", damage = 4.5, interval = 0.1,
+		{kind = &"cone", trigger = &"primary", fx = &"flame", damage = 6.0, interval = 0.1,
 		angle = 14.0, range = 7.0, energy = 1.8})
 	_add(&"saw", "Buzz Saw", C.WEAPON, 26, 130, 70, "Always spinning. Shreds on contact.",
-		{kind = &"saw", trigger = &"passive", fx = &"saw", damage = 85.0, radius = 0.55})
+		{kind = &"saw", trigger = &"passive", fx = &"saw", damage = 210.0, radius = 0.55})
 	_add(&"drum", "Spinner Drum", C.WEAPON, 60, 220, 130, "Hold secondary to spin up, then hit something.",
-		{kind = &"drum", trigger = &"secondary", fx = &"drum", damage = 110.0, spinup = 2.5, cooldown = 0.6,
+		{kind = &"drum", trigger = &"secondary", fx = &"drum", damage = 130.0, spinup = 2.5, cooldown = 0.6,
 		impulse = 2600.0, energy = 9.0, radius = 0.45}, _box(Vector3i(-1, 0, 0), Vector3i(1, 0, 0)))
 	_add(&"hammer", "Hammer", C.WEAPON, 44, 150, 95, "Swings overhead on secondary.",
-		{kind = &"hammer", trigger = &"secondary", fx = &"hammer", damage = 90.0, interval = 1.3,
+		{kind = &"hammer", trigger = &"secondary", fx = &"hammer", damage = 170.0, interval = 1.3,
 		reach = 1.9, impulse = 1200.0, energy = 14.0})
 	_add(&"flipper", "Flipper", C.WEAPON, 40, 150, 90, "Launches whatever sits on it.",
-		{kind = &"flipper", trigger = &"secondary", fx = &"flipper", damage = 12.0, interval = 1.8,
+		{kind = &"flipper", trigger = &"secondary", fx = &"flipper", damage = 45.0, interval = 1.8,
 		reach = 1.4, impulse = 3800.0, energy = 18.0})
 	_add(&"spike", "Ram Spike", C.WEAPON, 16, 110, 30, "Damage grows with impact speed.",
-		{kind = &"ram", trigger = &"passive", fx = &"ram", damage = 9.0})
+		{kind = &"ram", trigger = &"passive", fx = &"ram", damage = 18.0})
 
 	_add(&"battery", "Battery", C.UTILITY, 24, 60, 40, "More energy, faster recharge.",
 		{kind = &"battery", energy_max = 60.0, energy_regen = 8.0})
