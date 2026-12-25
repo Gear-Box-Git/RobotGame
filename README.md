@@ -37,4 +37,5 @@ Open the folder in Godot 4.7.2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) exp
   guests in separate processes, one of them over a bad line, using the real screens. It compares what everyone saw.
 * `godot --headless --path . res://tests/net/processes.tscn` (refusals, cheating and broken clients) and `tests/match/run.sh` test real network play between processes.
 * `godot --headless --fixed-fps 60 --path . res://tools/balance/balance.tscn` lets the preset robots fight each other and prints statistics.
+* `godot --headless --fixed-fps 60 --path . res://tools/soak/soak.tscn` plays bot matches in every arena and reports stuck, spinning or escaped robots; `res://tools/soak/drive.tscn` drives every preset over every ramp.
 * `godot --headless --path . --export-release Windows` writes `build/RobotGame.exe`.

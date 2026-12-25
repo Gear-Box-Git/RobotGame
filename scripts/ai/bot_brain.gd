@@ -93,6 +93,7 @@ var _last_stuck := -100.0
 var _saving := false
 var _boosting := false
 var _fleeing := false
+var _ray := PhysicsRayQueryParameters3D.new()
 
 
 func _init() -> void:
@@ -144,7 +145,8 @@ func think(delta: float, robots: Array[Robot], arena: Arena) -> void:
 	if _handle_tipping(delta):
 		return
 	if _time >= _next_plan:
-		_next_plan = _time + PLAN_INTERVAL
+		# Bots that start together would otherwise all plan in the same tick, forever.
+		_next_plan = _time + PLAN_INTERVAL + (absi(robot.robot_id) % 6 / 60.0 if _next_plan == 0.0 else 0.0)
 		_plan()
 		_check_stuck()
 	_drive()
@@ -552,8 +554,7 @@ func _stopping(speed: float) -> float:
 func _free_distance(here: Vector3, dir: Vector3, limit: float, walls: bool) -> float:
 	if walls:
 		var from := here + Vector3.UP * 0.2
-		var query := PhysicsRayQueryParameters3D.create(from, from + dir * limit, Layers.WORLD | Layers.HAZARDS)
-		var found := robot.get_world_3d().direct_space_state.intersect_ray(query)
+		var found := _look_along(from, from + dir * limit, Layers.WORLD | Layers.HAZARDS)
 		if not found.is_empty() and (found.normal as Vector3).y < 0.6:
 			limit = from.distance_to(found.position)
 	var distance := 1.5
@@ -588,14 +589,20 @@ func _way_out(here: Vector3) -> Vector3:
 	return best
 
 
+func _look_along(from: Vector3, to: Vector3, mask: int) -> Dictionary:
+	_ray.from = from
+	_ray.to = to
+	_ray.collision_mask = mask
+	return robot.get_world_3d().direct_space_state.intersect_ray(_ray)
+
+
 ## 0 safe .. 1 deadly, for the floor `distance` metres away.
 func _danger_at(here: Vector3, dir: Vector3, distance: float) -> float:
 	var kill_height := _arena.kill_height if is_instance_valid(_arena) else -15.0
 	var top := here + dir * distance + Vector3.UP * 1.5
 	if top.y <= kill_height:
 		return 1.0
-	var query := PhysicsRayQueryParameters3D.create(top, Vector3(top.x, kill_height, top.z), Layers.WORLD)
-	var found := robot.get_world_3d().direct_space_state.intersect_ray(query)
+	var found := _look_along(top, Vector3(top.x, kill_height, top.z), Layers.WORLD)
 	if found.is_empty():
 		return 1.0
 	var floor_pos: Vector3 = found.position
@@ -603,16 +610,16 @@ func _danger_at(here: Vector3, dir: Vector3, distance: float) -> float:
 	var drop := here.y - floor_pos.y
 	if drop > 3.0 + distance * 0.7:
 		danger = clampf(drop / 12.0, 0.3, 0.8)
-	if is_instance_valid(_arena) and _arena.has_method(&"danger_at"):
-		danger = maxf(danger, float(_arena.call(&"danger_at", floor_pos)))
+	if is_instance_valid(_arena):
+		# Easy bots see holes but walk into saws and crushers like a beginner would.
+		danger = maxf(danger, _arena.danger_at(floor_pos, difficulty != Difficulty.EASY))
 	return clampf(danger, 0.0, 1.0)
 
 
 ## 0 nothing within `look`, 1 touching a wall. Ramps do not count.
 func _wall_ahead(here: Vector3, dir: Vector3, look: float) -> float:
 	var from := here + Vector3.UP * 0.2
-	var query := PhysicsRayQueryParameters3D.create(from, from + dir * look, Layers.WORLD | Layers.HAZARDS)
-	var found := robot.get_world_3d().direct_space_state.intersect_ray(query)
+	var found := _look_along(from, from + dir * look, Layers.WORLD | Layers.HAZARDS)
 	if found.is_empty() or (found.normal as Vector3).y > 0.6:
 		return 0.0
 	var room := from.distance_to(found.position) - 1.8

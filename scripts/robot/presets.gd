@@ -115,12 +115,11 @@ static func _bulwark() -> RobotBlueprint:
 	pair(bp, &"wedge", Vector3i(1, 0, -3), FRONT)
 	put(bp, &"wedge", Vector3i(0, 0, -3), FRONT)
 	put(bp, &"armor_block", Vector3i(0, 1, 0))
-	pair(bp, &"armor_block", Vector3i(1, 1, 0))
+	pair(bp, &"block", Vector3i(1, 1, 0))
 	pair(bp, &"machine_gun", Vector3i(1, 2, 0), UP, 1)
 	put(bp, &"cannon", Vector3i(0, 2, 0), UP, 2)
 	pair(bp, &"battery", Vector3i(1, 1, 1), UP, 1)
-	put(bp, &"shield", Vector3i(0, 1, 1), UP, 2)
-	put(bp, &"battery", Vector3i(0, 1, 2), UP, 1)
+	put(bp, &"battery", Vector3i(0, 1, 1), UP, 1)
 	return bp
 
 
@@ -163,8 +162,8 @@ static func _hellmouth() -> RobotBlueprint:
 		put(bp, &"flamethrower", Vector3i(x, 2, -3), UP, 1)
 	pair(bp, &"wheel_large", Vector3i(2, 1, -2), RIGHT, 1)
 	pair(bp, &"wheel_large", Vector3i(2, 1, 2), RIGHT, 1)
-	put(bp, &"block", Vector3i(0, 2, -1))
-	put(bp, &"hammer", Vector3i(0, 3, -1), UP, 2)
+	put(bp, &"block", Vector3i(0, 2, -2))
+	put(bp, &"hammer", Vector3i(0, 3, -2), UP, 2)
 	pair(bp, &"block", Vector3i(1, 2, -1))
 	pair(bp, &"battery", Vector3i(1, 2, 1), UP, 1)
 	put(bp, &"battery", Vector3i(0, 2, 1), UP, 1)
@@ -177,7 +176,6 @@ static func _ripsaw() -> RobotBlueprint:
 	for z: int in [-3, -2, -1, 1, 2]:
 		put(bp, &"block", Vector3i(0, 0, z), UP, 1 if absi(z) == 2 else 0)
 	put(bp, &"block", Vector3i(0, 0, -4))
-	put(bp, &"spike", Vector3i(0, 0, -5), FRONT, 2)
 	pair(bp, &"beam", Vector3i(1, 0, -2))
 	pair(bp, &"beam", Vector3i(1, 0, 1))
 	pair(bp, &"spike", Vector3i(1, 0, -4), FRONT, 2)

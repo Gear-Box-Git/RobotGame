@@ -21,9 +21,12 @@ const ROCKET_RECOIL := 0.15
 const MELEE_RECOIL := 0.3
 ## The flame deals the full damage to the nearest part and less to those behind it.
 const FLAME_FALLOFF: Array[float] = [1.0, 0.7, 0.5, 0.35, 0.25]
+## How far the teeth reach beyond the drawn disc, so that a robot bouncing off stays in contact.
+const SAW_BITE := 0.15
 const SAW_DAMAGE_STEP := 0.1
 const DRUM_MIN_SPIN := 0.2
 const DRUM_SPIN_AFTER_HIT := 0.4
+const SMASH_PARTS := 5
 const RAM_MIN_SPEED := 2.5
 const RAM_MAX_SPEED := 25.0
 const RAM_COOLDOWN := 0.5
@@ -365,7 +368,7 @@ func _tick_saw(mount: WeaponMount, pose: Transform3D, near: Array[WeaponSystem],
 	var target: Robot = null
 	var contact := {}
 	if not near.is_empty():
-		var touching := _touching(_sphere(&"saw", float(mount.stats.radius) + 0.08), pose)
+		var touching := _touching(_sphere(&"saw", float(mount.stats.radius) + SAW_BITE), pose)
 		var best := INF
 		for other in touching:
 			var found := other.weapons._nearest_part(pose.origin, touching[other])
@@ -469,7 +472,11 @@ func _strike(mount: WeaponMount, target: Robot, indices: PackedInt32Array, from:
 	var found := target.weapons._nearest_part(from, indices)
 	if found.is_empty():
 		return false
-	target.apply_damage(found.part, float(mount.stats.damage) * power, robot.robot_id, found.point)
+	var damage := float(mount.stats.damage) * power
+	if mount.kind == &"hammer":
+		_smash(target, indices, from, damage)
+	else:
+		target.apply_damage(found.part, damage, robot.robot_id, found.point)
 	var direction := push
 	if not exact:
 		var away := target.core_position() - robot.core_position()
@@ -479,6 +486,20 @@ func _strike(mount: WeaponMount, target: Robot, indices: PackedInt32Array, from:
 	_push(target, impulse, found.point)
 	_recoil(impulse * MELEE_RECOIL, found.point)
 	return true
+
+
+## A hammer breaks through: what the nearest part cannot take goes on to the ones behind it.
+func _smash(target: Robot, indices: PackedInt32Array, from: Vector3, damage: float) -> void:
+	for i in SMASH_PARTS:
+		var found := target.weapons._nearest_part(from, indices)
+		if found.is_empty() or not target.alive:
+			return
+		var part: Robot.PartState = target.parts[found.part]
+		var takes := minf(damage, part.hp + target.shield)
+		target.apply_damage(found.part, takes, robot.robot_id, found.point)
+		damage -= takes
+		if damage < 1.0:
+			return
 
 
 ## Enemies whose bounds come within `margin` of this robot's bounds.
@@ -580,7 +601,7 @@ static func _impulse_at(body: Robot, impulse: Vector3, at: Vector3, lever: float
 		return
 	var center := PhysicsServer3D.body_get_direct_state(body.get_rid()).center_of_mass
 	impulse = impulse.limit_length(body.mass * MAX_KICK)
-	body.apply_impulse(impulse, center.lerp(at - body.global_position, lever))
+	body.kick(impulse, (at - body.global_position - center) * lever)
 
 
 # ---- Events, for visuals on every machine and for reload bars on clients

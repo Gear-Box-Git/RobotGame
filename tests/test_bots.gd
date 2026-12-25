@@ -11,7 +11,7 @@ class Platform:
 	extends Arena
 	var hazard := AABB()
 
-	func danger_at(pos: Vector3) -> float:
+	func danger_at(pos: Vector3, _with_hazards := true) -> float:
 		return 1.0 if hazard.has_volume() and hazard.has_point(pos) else 0.0
 
 

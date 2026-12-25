@@ -147,7 +147,7 @@ func _build_walls(kit: ArenaKit, shell: Material, trim: Material, beat: Material
 		var at := Transform3D(Basis(-along, Vector3.UP, -outward), (a + b) * 0.5)
 		var color := CYAN if i % 2 == 0 else PINK
 		kit.box(shell, at.translated_local(Vector3(0, WALL * 0.5, -0.5)), Vector3(length + 0.4, WALL, 1.0), SHELL * 1.4)
-		kit.solid_box(at.translated_local(Vector3(0, 8, -1.5)), Vector3(length + 2.5, 18, 3.0))
+		kit.solid_box(at.translated_local(Vector3(0, 14, -1.5)), Vector3(length + 2.5, 30, 3.0))
 		kit.box(trim, at.translated_local(Vector3(0, WALL + 0.03, -0.1)), Vector3(length, 0.1, 0.16), color)
 		kit.box(trim, at.translated_local(Vector3(0, 0.12, 0.02)), Vector3(length, 0.07, 0.06), color)
 		var fence := fence_a if i % 2 == 0 else fence_b

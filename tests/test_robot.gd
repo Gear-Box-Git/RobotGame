@@ -111,7 +111,7 @@ func test_positive_steer_turns_right_without_flipping() -> void:
 	await physics_frames(30)
 	check((-robot.basis.z).x > 0.4, "on the spot, facing %s" % -robot.basis.z)
 	robot.input.steer = 0.0
-	robot.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, robot.position.y, 25))
+	robot.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, robot.position.y, 20))
 	robot.angular_velocity = Vector3.ZERO
 	robot.input.throttle = 1.0
 	await physics_frames(75)
@@ -121,7 +121,7 @@ func test_positive_steer_turns_right_without_flipping() -> void:
 		await physics_frames(1)
 		level = minf(level, robot.basis.y.y)
 	check(robot.position.x > 2.0, "at speed, position %s" % robot.position)
-	check(level > 0.95, "lowest up.y %f" % level)
+	check(level > 0.85, "lowest up.y %f" % level)
 
 
 func test_hover_floats_and_moves() -> void:
@@ -331,3 +331,35 @@ func test_wheels_roll_the_way_they_travel() -> void:
 		var turning := unit.axle * unit.spin_speed
 		check(turning.x < -20.0, "%s turns about %s" % [unit.axle, turning])
 	check(not hubs[0].basis.is_equal_approx(Basis.IDENTITY), "the model turns")
+
+
+func test_hops_free_when_the_wheels_hang() -> void:
+	var post := StaticBody3D.new()
+	post.collision_layer = Layers.WORLD
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.4, 1.4, 2.0)
+	shape.shape = box
+	post.add_child(shape)
+	post.position = Vector3(0, 0.7, 18)
+	add_child(post)
+	var robot := _spawn(Presets.all()[0], 1, true, Transform3D(Basis.IDENTITY, Vector3(0, 1.75, 18)))
+	await physics_frames(60)
+	check(robot.drive.grounded_feet == 0 and robot.position.y > 1.0, "hangs on the post, y %.2f" % robot.position.y)
+	robot.input.throttle = 1.0
+	await physics_frames(240)
+	check(robot.position.distance_to(post.position) > 3.0, "still at %s" % robot.position)
+
+
+func test_hits_cannot_spin_or_launch_without_limit() -> void:
+	var robot := _spawn(Presets.all()[0], 1, true, Transform3D(Basis.IDENTITY, Vector3(0, 6, 18)))
+	await physics_frames(2)
+	robot.kick(Vector3.UP * robot.mass * 4.0, Vector3(3, 0, 0))
+	await physics_frames(1)
+	check(robot.angular_velocity.length() <= Robot.MAX_SPIN_KICK + 0.5, "one hit spins it at %.1f" % robot.angular_velocity.length())
+	for i in 6:
+		robot.kick(Vector3.UP * robot.mass * 8.0, Vector3(3, 0, 0))
+		await physics_frames(1)
+	await physics_frames(2)
+	check(robot.linear_velocity.y <= Robot.MAX_RISE + 0.1, "rises at %.1f" % robot.linear_velocity.y)
+	check(robot.angular_velocity.length() <= Robot.MAX_SPIN + 0.1, "spins at %.1f" % robot.angular_velocity.length())

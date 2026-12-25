@@ -19,6 +19,8 @@ const HOVER_BAND := 0.35
 const THRUST_SPEED := 22.0
 const RIGHTING_TIME := 1.6
 const RIGHTING_COOLDOWN := 4.0
+## Seconds a robot has to try in vain, resting on its belly or an edge, before it hops free.
+const HUNG_TIME := 0.6
 
 
 
@@ -70,6 +72,7 @@ var _turn_rate := 0.0
 var _steered := 0.0
 var _foot_count := 0
 var _boost_locked := false
+var _hung_for := 0.0
 
 
 func _init(owner: Robot) -> void:
@@ -204,6 +207,7 @@ func simulate(delta: float) -> void:
 	else:
 		_simulate_gyro(delta)
 	_simulate_ground(delta, throttle, steer)
+	_free_when_hung(delta, throttle, steer)
 	_simulate_thrusters(delta, driving and robot.input.boost)
 
 
@@ -418,7 +422,7 @@ func _try_self_right() -> void:
 	if righting > 0.0 or righting_cooldown > 0.0:
 		return
 	var up := robot.global_transform.basis.y.normalized()
-	var stuck := grounded_feet == 0 and robot.linear_velocity.length() < 0.5
+	var stuck := _barely_grounded() and robot.linear_velocity.length() < 0.5
 	if up.y > 0.6 and not stuck:
 		return
 	righting = RIGHTING_TIME
@@ -427,6 +431,28 @@ func _try_self_right() -> void:
 	var lift := maxf(hop - maxf(robot.linear_velocity.y, 0.0), 0.0)
 	robot.apply_central_impulse(Vector3.UP * lift * robot.mass)
 	GameEvents.weapon_action.emit(robot.robot_id, robot.blueprint.core_index(), &"self_right")
+
+
+func _barely_grounded() -> bool:
+	return grounded_feet * 2 <= _foot_count
+
+
+## Rocks, ledges and other robots can lift the wheels off the ground, and then no input does
+## anything. A short hop the way the player steers gets the robot moving again.
+func _free_when_hung(delta: float, throttle: float, steer: float) -> void:
+	var up := robot.global_transform.basis.y.normalized()
+	if maxf(absf(throttle), absf(steer)) < 0.3 or _foot_count == 0 or not _barely_grounded() or righting > 0.0 \
+			or up.y < 0.3 or robot.linear_velocity.length() > 0.4 or robot.angular_velocity.length() > 0.4:
+		_hung_for = 0.0
+		return
+	_hung_for += delta
+	if _hung_for < HUNG_TIME:
+		return
+	_hung_for = 0.0
+	var ahead := -robot.global_transform.basis.z * throttle
+	ahead.y = 0.0
+	robot.apply_central_impulse((Vector3.UP * 2.6 + ahead * 1.8) * robot.mass)
+	robot.apply_torque_impulse(Vector3.UP * -steer * 1.5 * robot.inertia.y)
 
 
 func _simulate_righting(delta: float) -> void:

@@ -203,3 +203,39 @@ func test_preview_camera_sees_the_middle() -> void:
 		var view := arena.preview_camera()
 		check((-view.basis.z).angle_to(-view.origin) < 0.4, "%s preview" % id)
 		arena.free()
+
+
+func test_quarry_rim_is_closed() -> void:
+	var arena := await _open(&"quarry")
+	var space := arena.get_world_3d().direct_space_state
+	for i in 90:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 90)
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(0, 12, 0), Vector3(0, 12, 0) + dir * 60.0, Layers.WORLD)
+		var hit := space.intersect_ray(ray)
+		check(not hit.is_empty() and (hit.position as Vector3).length() < 47.0, "open towards %s" % dir)
+	await _close(arena)
+
+
+func test_hazards_hurt_whoever_stays() -> void:
+	for entry: Array in [[&"foundry", &"FloorSaw"], [&"foundry", &"Crusher"], [&"skydeck", &"Sweeper"], [&"quarry", &"BlastCharge"]]:
+		var arena := await _open(entry[0])
+		arena.simulate = true
+		var hazard: ArenaHazard = arena.hazards.filter(func(h: ArenaHazard) -> bool: return h.name == entry[1])[0]
+		var at := hazard.event_position()
+		if hazard is Crusher:
+			at = hazard.global_transform * Vector3(0, 0, -2.5)
+		elif hazard is Sweeper:
+			at = Vector3(0, 0, 9)
+		at.y = maxf(arena.call(&"height_at", at.x, at.z) if arena.has_method(&"height_at") else 0.0, 0.0)
+		var robot := Robot.create(Presets.all()[0], 1, "Dummy", true)
+		arena.add_child(robot)
+		robot.place_on_ground(Transform3D(Basis.IDENTITY, at))
+		arena.clock = hazard.offset + 1.0
+		var full := robot.health_fraction()
+		for i in 400:
+			arena.clock += 1.0 / 60.0
+			await physics_frames(1)
+			if robot.health_fraction() < full:
+				break
+		check(robot.health_fraction() < full, "%s does nothing" % entry[1])
+		await _close(arena)
