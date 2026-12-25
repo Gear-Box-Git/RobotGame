@@ -4,9 +4,9 @@ const FORWARD := Vector3.FORWARD
 const CONTACT: Array[StringName] = [&"saw", &"drum", &"hammer", &"flipper", &"ram"]
 
 
-func test_eight_distinct_robots_with_the_starter_first() -> void:
+func test_eleven_distinct_robots_with_the_starter_first() -> void:
 	var presets := Presets.all()
-	check_eq(presets.size(), 8, "count")
+	check_eq(presets.size(), 11, "count")
 	check_eq(presets[0].name, "Starter")
 	var names: Dictionary[String, bool] = {}
 	var weapons: Dictionary[StringName, bool] = {}
@@ -83,7 +83,7 @@ func test_balance_and_drive() -> void:
 			else:
 				lowest_body = minf(lowest_body, box.position.y)
 				# Upright discs and drums are rounder than the cells they fill.
-				if def.kind() == &"drum" or (def.kind() == &"saw" and absf(xform.basis.y.y) < 0.5):
+				if def.id == &"drum" or (def.kind() == &"saw" and absf(xform.basis.y.y) < 0.5):
 					lowest_body = minf(lowest_body, xform.origin.y - def.stats.radius)
 		com /= bp.total_mass()
 		var base := AABB(feet[0], Vector3.ZERO)
@@ -115,11 +115,13 @@ func test_weapons_face_forward_with_a_clear_path() -> void:
 			if CONTACT.has(def.kind()):
 				if def.kind() in [&"hammer", &"flipper"]:
 					check((-basis.z).is_equal_approx(FORWARD) and basis.y.is_equal_approx(Vector3.UP), "%s: %s is turned" % [bp.name, part.id])
-				if def.kind() in [&"drum", &"ram"]:
+				if def.id in [&"drum", &"spike"]:
 					check(basis.y.is_equal_approx(FORWARD), "%s: %s should point ahead" % [bp.name, part.id])
 				if def.kind() != &"hammer":
 					check(part.cell.z <= front + 2, "%s: %s is too far back" % [bp.name, part.id])
 				continue
+			if def.kind() == &"arc":
+				continue # Finds its own way to the enemy.
 			check((-basis.z).is_equal_approx(FORWARD) and basis.y.is_equal_approx(Vector3.UP), "%s: %s is turned" % [bp.name, part.id])
 			for z in range(RobotBlueprint.BOUNDS_MIN.z, part.cell.z):
 				check(not cells.has(Vector3i(part.cell.x, part.cell.y, z)), "%s: %s at %s is blocked" % [bp.name, part.id, part.cell])

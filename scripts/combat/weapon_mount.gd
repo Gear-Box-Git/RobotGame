@@ -178,7 +178,7 @@ func animate(aim: Vector3, delta: float) -> void:
 			var tilt := Basis(Vector3.RIGHT, _visual_turret.pitch)
 			_pitch_node.transform = Transform3D(tilt, _pitch_rest + tilt.z * _kick)
 	if is_instance_valid(_spin_node):
-		var axis := Vector3.RIGHT if kind == &"drum" else Vector3.UP
+		var axis := Vector3.RIGHT if kind == &"drum" and not stats.get("flat", false) else Vector3.UP
 		_spin_angle = fposmod(_spin_angle + delta * (DRUM_SPEED * spin if kind == &"drum" else SAW_SPEED), TAU)
 		_spin_node.basis = _spin_rest * Basis(axis, _spin_angle)
 	if _swing_time >= 0.0:

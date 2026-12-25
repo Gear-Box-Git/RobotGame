@@ -22,7 +22,7 @@ const Kit := preload("res://scripts/parts/models/part_mesh_kit.gd")
 const SURFACE := preload("res://scripts/parts/models/part_surface.gdshader")
 
 ## Full strike of an Arm in radians, also on the node as the meta value "swing".
-const HAMMER_SWING := 2.2
+const HAMMER_SWING := 2.6
 const FLIPPER_SWING := 1.2
 
 const DAMAGE_STEPS := 6

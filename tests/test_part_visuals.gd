@@ -71,6 +71,7 @@ func test_models_keep_to_their_cells() -> void:
 		&"saw": [Vector3(0, 0.01, 0.31), Vector3(0, 0.62, 0.31)],
 		&"drum": [Vector3(0, 0, 0.21), Vector3(0, 0.48, 0.21)],
 		&"hammer": [Vector3(0, 0, 0), Vector3(0, 1.0, 1.6)],
+		&"blade": [Vector3(0.22, 0, 0), Vector3(0.22, 0, 0)],
 		&"flipper": [Vector3(0, 0.01, 1.0), Vector3.ZERO],
 	}
 	for def in PartCatalog.all():
