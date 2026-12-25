@@ -72,7 +72,9 @@ func back() -> void:
 
 func _set_confirming(on: bool) -> void:
 	_confirming = on
-	leave.text = "SURE? PRESS AGAIN" if on else ("END MATCH" if hud.is_host() else "LEAVE MATCH")
+	var alone := hud.is_offline() and hud.is_host()
+	leave.text = "SURE? PRESS AGAIN" if on else ("BACK TO THE " + hud.way_out().to_upper()) if alone \
+		else "END MATCH" if hud.is_host() else "LEAVE MATCH"
 	leave.add_theme_color_override(&"font_color", UiTheme.BAD if on else UiTheme.TEXT)
 	leave.add_theme_color_override(&"font_focus_color", UiTheme.BAD if on else UiTheme.TEXT)
 	var others := 0
@@ -81,7 +83,9 @@ func _set_confirming(on: bool) -> void:
 	if on and hud.is_host() and others > 0:
 		_note.text = "You are the host. This ends the match and takes everyone back to the lobby."
 	elif on:
-		_note.text = "Back to the lobby without a result." if hud.is_host() else "The others play on without you."
+		_note.text = "This match will not count." if hud.is_host() else "The others play on without you."
+	elif hud.state() == Match.State.MATCH_END:
+		_note.text = "The match is over."
 	elif hud.is_offline():
 		_note.text = "The match waits for you."
 	else:

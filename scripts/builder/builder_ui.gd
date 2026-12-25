@@ -11,6 +11,7 @@ signal slot_chosen(slot: int)
 signal color_picked(slot: int, color: Color)
 signal name_edited(text: String)
 
+const WARN_COLOR := Color("f2b632")
 const SIDE := 352.0
 const RIGHT := 304.0
 const TOP := 64.0
@@ -555,7 +556,7 @@ func show_stats(stats: BuilderStats) -> void:
 	_values["Firing uses"].text = "%d / s" % roundi(stats.drain) if stats.drain > 0.0 else "–"
 	_values["Firing uses"].add_theme_color_override(&"font_color",
 		UiTheme.ACCENT if stats.drain > stats.energy_regen else UiTheme.TEXT)
-	_values["Firepower"].text = "%d / s" % roundi(stats.firepower) if stats.firepower > 0.0 else "–"
+	_values["Firepower"].text = "%d / s" % roundi(stats.firepower) if stats.firepower > 0.0 else "Melee" if stats.weapons > 0 else "–"
 	_values["Top speed"].text = "%d km/h" % roundi(stats.top_speed * 3.6) if stats.capacity > 0.0 else "–"
 	for key in _tile_costs:
 		var affordable := stats.cost + PartCatalog.get_def(key).cost <= RobotBlueprint.BUDGET
@@ -564,8 +565,9 @@ func show_stats(stats: BuilderStats) -> void:
 	var usable := stats.is_usable()
 	_test.disabled = not usable
 	_test.tooltip_text = "Fight one bot with this robot" if usable else "Fix the problems in red first"
-	_verdict.text = "Ready to fight" if usable else "Not ready"
-	_verdict.add_theme_color_override(&"font_color", UiTheme.GOOD if usable else UiTheme.BAD)
+	var flawed := stats.notes.any(func(note: BuilderStats.Note) -> bool: return note.level == BuilderStats.Level.WARN)
+	_verdict.text = "Not ready" if not usable else "Can fight, but needs work" if flawed else "Ready to fight"
+	_verdict.add_theme_color_override(&"font_color", UiTheme.BAD if not usable else WARN_COLOR if flawed else UiTheme.GOOD)
 	for child in _notes.get_children():
 		child.queue_free()
 	for note in stats.notes:

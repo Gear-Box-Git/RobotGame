@@ -24,6 +24,9 @@ The game uses UDP port 24680, and 24681 to 24683 to find games.
 | Boost (needs thrusters) | Shift |
 | Flip upright | R |
 | Scores | Tab |
+| Show or hide the controls | H |
+
+If the game runs slowly, choose **Settings > Video > Graphics quality: Low**.
 
 ## Develop
 

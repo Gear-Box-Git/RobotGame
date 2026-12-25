@@ -15,9 +15,15 @@ const ACTION_NAMES := {
 	&"boost": "Boost thrusters",
 	&"self_right": "Flip back upright",
 	&"scoreboard": "Show scoreboard (hold)",
+	&"help": "Show or hide the controls",
 	&"pause": "Pause menu",
 }
 const LABEL_WIDTH := 230.0
+const QUALITY_HINTS: Array[String] = [
+	"Fastest. For laptops without a graphics card. Still slow? Turn shadows off too.",
+	"For most PCs. Choose Low if the game does not run smoothly.",
+	"Smoothest edges, softest shadows. For PCs with a graphics card.",
+]
 
 var _tabs: TabContainer
 var _name_edit: LineEdit
@@ -61,11 +67,9 @@ func _ready() -> void:
 
 	var video := _page("Video")
 	_toggle(video, "Fullscreen", "fullscreen")
+	_quality(video)
 	_toggle(video, "Shadows", "shadows")
-	var hint := Label.new()
-	hint.text = "Turn shadows off if the game runs slowly."
-	hint.theme_type_variation = &"Muted"
-	video.add_child(hint)
+	_toggle(video, "Show frames per second", "show_fps")
 
 	_build_controls(_page("Controls"))
 
@@ -165,6 +169,30 @@ func _slider(page: Container, text: String, key: String, low: float, high: float
 		value_label.text = format.call(v)
 		Settings.put(key, v))
 	_row(page, text, slider, value_label)
+
+
+func _quality(page: Container) -> void:
+	var choice := HBoxContainer.new()
+	choice.name = "graphics"
+	choice.add_theme_constant_override(&"separation", 8)
+	_row(page, "Graphics quality", choice)
+	var hint := Label.new()
+	hint.theme_type_variation = &"Muted"
+	page.add_child(hint)
+	var group := ButtonGroup.new()
+	for i in Quality.NAMES.size():
+		var button := Button.new()
+		button.name = Quality.NAMES[i]
+		button.text = Quality.NAMES[i]
+		button.toggle_mode = true
+		button.button_group = group
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.button_pressed = i == Quality.level()
+		button.pressed.connect(func() -> void:
+			Settings.put("graphics", i)
+			hint.text = QUALITY_HINTS[i])
+		choice.add_child(button)
+	hint.text = QUALITY_HINTS[Quality.level()]
 
 
 func _toggle(page: Container, text: String, key: String) -> void:

@@ -53,7 +53,7 @@ func focus_first() -> void:
 func _refresh() -> void:
 	var host := hud.is_host()
 	rematch.disabled = not host
-	leave.text = "Back to lobby" if host else "Leave match"
+	leave.text = "Back to the " + hud.way_out() if host else "Leave match"
 	rematch.focus_mode = Control.FOCUS_ALL if host else Control.FOCUS_NONE
 	rematch.tooltip_text = "" if host else "Only the host can start a rematch"
 	(_column.get_node("Note") as Label).visible = not host

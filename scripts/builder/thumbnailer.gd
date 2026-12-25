@@ -48,14 +48,18 @@ func part(id: StringName, target: TextureRect) -> void:
 func robot(bp: RobotBlueprint, target: TextureRect) -> void:
 	var look := bp.to_dict()
 	look.erase("name")
-	_request("robot %d" % look.hash(), func() -> Node3D: return PartVisuals.build_robot(bp), target)
+	_request("robot %d" % look.hash(), func() -> Node3D: return PartVisuals.build_robot(bp), target, true)
 
 
-func _request(key: String, maker: Callable, target: TextureRect) -> void:
+func _request(key: String, maker: Callable, target: TextureRect, urgent := false) -> void:
 	if _cache.has(key):
 		target.texture = _cache[key]
 	elif _enabled:
-		_jobs.append({key = key, maker = maker, target = target})
+		# The list of robots covers the parts, so its pictures go first.
+		var place := _jobs.size()
+		while urgent and place > 0 and not _jobs[place - 1].urgent:
+			place -= 1
+		_jobs.insert(place, {key = key, maker = maker, target = target, urgent = urgent})
 
 
 func _process(_delta: float) -> void:

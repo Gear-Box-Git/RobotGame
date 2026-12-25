@@ -16,10 +16,13 @@ class Slot:
 	var busy_until := 0.0
 	var speed := Vector2.ZERO
 	var size := Vector2.ZERO
+	var amount := 0
 
 
 var _pools: Array[Array] = []
 var _clock := 0.0
+## Share of the emitters that may be used, at least one of each kind.
+var _share := 1.0
 var _puff: Texture2D
 var _add_puff: StandardMaterial3D
 var _mix_puff: StandardMaterial3D
@@ -39,6 +42,7 @@ func _init() -> void:
 			slot.node = _make(kind)
 			slot.speed = Vector2(slot.node.initial_velocity_min, slot.node.initial_velocity_max)
 			slot.size = Vector2(slot.node.scale_amount_min, slot.node.scale_amount_max)
+			slot.amount = slot.node.amount
 			add_child(slot.node)
 			pool.append(slot)
 		_pools.append(pool)
@@ -47,7 +51,7 @@ func _init() -> void:
 ## Fires a one-shot effect. The emitter's -Z points along `direction`.
 func burst(kind: int, pos: Vector3, direction := Vector3.UP, size := 1.0, tint := Color.WHITE, speed := 1.0) -> void:
 	var slot: Slot = null
-	for candidate: Slot in _pools[kind]:
+	for candidate: Slot in _usable(kind):
 		if slot == null or candidate.busy_until < slot.busy_until:
 			slot = candidate
 	var node := slot.node
@@ -65,7 +69,7 @@ func burst(kind: int, pos: Vector3, direction := Vector3.UP, size := 1.0, tint :
 
 ## Claims a continuous emitter, or null when all are in use.
 func hold(kind: int, at: Transform3D, size := 1.0, tint := Color.WHITE) -> Slot:
-	for slot: Slot in _pools[kind]:
+	for slot: Slot in _usable(kind):
 		if slot.held or slot.busy_until > _clock:
 			continue
 		slot.held = true
@@ -78,6 +82,24 @@ func hold(kind: int, at: Transform3D, size := 1.0, tint := Color.WHITE) -> Slot:
 		slot.node.emitting = true
 		return slot
 	return null
+
+
+## Fewer emitters and fewer particles in each. Drops what is running.
+func set_share(share: float) -> void:
+	if is_equal_approx(share, _share):
+		return
+	_share = share
+	for pool in _pools:
+		for slot: Slot in pool:
+			if not slot.held:
+				slot.busy_until = 0.0
+				slot.node.emitting = false
+				slot.node.visible = false
+			slot.node.amount = maxi(roundi(slot.amount * share), 3)
+
+
+func _usable(kind: int) -> Array:
+	return _pools[kind] if _share >= 1.0 else _pools[kind].slice(0, maxi(ceili(CAPS[kind] * _share), 1))
 
 
 func release(slot: Slot) -> void:
