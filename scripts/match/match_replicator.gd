@@ -19,6 +19,8 @@ const INPUT_TICKS := 2
 const PACKET_BYTES := 1100
 const INPUT_TIMEOUT := 0.4
 const HELLO_INTERVAL := 0.5
+const LOADING_FRAMES := 3
+const CLOSING_TIMEOUT_MS := 1000
 const CHANNEL_SNAPSHOT := 1
 const CHANNEL_INPUT := 2
 const CHANNEL_LOSSY := 3
@@ -32,8 +34,11 @@ var _spawns: Array = []
 var _tick := 0
 ## Peer -> server_time of the last input, only while the robot may still be acting on it.
 var _input_times: Dictionary[int, float] = {}
+## Peers that have stopped sending because the match is closing.
+var _closed: Dictionary[int, bool] = {}
 var _acknowledged := false
 var _hello_timer := 0.0
+var _frames_drawn := 0
 var _sent_buttons := 0
 
 
@@ -62,12 +67,20 @@ func _physics_process(delta: float) -> void:
 			_send_snapshots()
 	elif _connected():
 		if not _acknowledged:
+			# The first frames build shaders and can take seconds; nobody should be fought meanwhile.
+			if _frames_drawn < LOADING_FRAMES:
+				return
 			_hello_timer -= delta
 			if _hello_timer <= 0.0:
 				_hello_timer = HELLO_INTERVAL
 				_loaded.rpc_id(1)
 		else:
 			_send_input()
+
+
+func _process(_delta: float) -> void:
+	_frames_drawn += 1
+	set_process(_frames_drawn < LOADING_FRAMES)
 
 
 func _connected() -> bool:
@@ -94,6 +107,8 @@ func send_state(state: Match.State, seconds: float, info: Dictionary) -> void:
 	flush()
 	for peer in _peers:
 		_set_state.rpc_id(peer, game.epoch, state, seconds, info)
+		if state == Match.State.FIGHT:
+			Net.be_patient(peer, false)
 
 
 func send_scores(scores: Dictionary) -> void:
@@ -101,9 +116,19 @@ func send_scores(scores: Dictionary) -> void:
 		_set_scores.rpc_id(peer, game.epoch, scores)
 
 
+## Tells everyone to stop sending, and returns once they have or after a second.
 func announce_closing() -> void:
 	for peer in _peers:
 		_closing.rpc_id(peer)
+	var deadline := Time.get_ticks_msec() + CLOSING_TIMEOUT_MS
+	while _peers.any(func(peer: int) -> bool: return not _closed.has(peer)) and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _confirm_closing() -> void:
+	if game.is_host and game.closing and is_inside_tree():
+		_closed[multiplayer.get_remote_sender_id()] = true
 
 
 func flush() -> void:
@@ -172,7 +197,9 @@ func _on_peer_disconnected(peer: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _loaded() -> void:
-	var peer := multiplayer.get_remote_sender_id()
+	if not is_inside_tree():
+		return
+	var peer := Net.requester()
 	if not game.is_host or game.closing or not game.human_ids().has(peer):
 		return
 	_welcome.rpc_id(peer)
@@ -205,7 +232,8 @@ func _catch_up(peer: int) -> void:
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", CHANNEL_INPUT)
 func _player_input(epoch: int, data: Array) -> void:
-	if game.is_host:
+	# Late packets still find this node while the screen is being changed.
+	if game.is_host and is_inside_tree():
 		accept_input(multiplayer.get_remote_sender_id(), epoch, data)
 
 
@@ -250,6 +278,8 @@ func _begin_round(epoch: int, number: int, time: float, spawns: Array, lost: Dic
 func _set_state(epoch: int, state: int, seconds: float, info: Dictionary) -> void:
 	if epoch == game.epoch and not game.closing:
 		game.client_set_state(state as Match.State, seconds, info)
+		if state == Match.State.FIGHT:
+			Net.be_patient(1, false)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -261,6 +291,8 @@ func _set_scores(epoch: int, scores: Dictionary) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _closing() -> void:
 	game.closing = true
+	if is_inside_tree():
+		_confirm_closing.rpc_id(1)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", CHANNEL_SNAPSHOT)
@@ -268,8 +300,9 @@ func _snapshot(epoch: int, time: float, clock: float, state: int, time_left: flo
 	if epoch != game.epoch or game.closing:
 		return
 	game.server_time = time
-	# Small errors are eased out so that moving hazards do not twitch.
-	var drift := clock - game.arena.clock
+	# Hazards are shown as late as the puppets, or a crusher would seem to miss what it hits.
+	# Small errors are eased out so that they do not twitch.
+	var drift := maxf(clock - Robot.INTERPOLATION_DELAY, 0.0) - game.arena.clock
 	game.arena.clock += drift if absf(drift) > 0.25 else drift * 0.1
 	if state == game.state and absf(time_left - game.time_left) > 0.1:
 		game.time_left = time_left
@@ -300,4 +333,16 @@ func _lossy_events(epoch: int, events: Array) -> void:
 	if epoch != game.epoch or game.closing:
 		return
 	for event: Array in events:
-		GameEvents.callv(&"emit_signal", [LOSSY_EVENTS[event[0]]] + (event[1] as Array))
+		var args: Array = event[1]
+		if LOSSY_EVENTS[event[0]] == &"hit":
+			args[3] += _lag(args[0])
+		GameEvents.callv(&"emit_signal", [LOSSY_EVENTS[event[0]]] + args)
+
+
+## From where a robot was when the host last spoke of it to where its puppet still is, so that
+## sparks fly off its armour and not beside it.
+func _lag(id: int) -> Vector3:
+	var robot: Robot = game.robots.get(id)
+	if robot == null or robot._frames.is_empty():
+		return Vector3.ZERO
+	return robot.global_position - robot._frames[-1].position

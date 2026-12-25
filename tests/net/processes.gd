@@ -6,6 +6,7 @@ extends Node
 ##   bob    joins by address and quits during the match
 ##   old    has another protocol version
 ##   cheat  offers illegal robots
+##   vandal gets into the match and sends rubbish to everything a client can reach
 
 const NetDouble := preload("res://tests/net/net_double.gd")
 const TIMEOUT := 40.0
@@ -68,16 +69,24 @@ func _exited_well(pid: int, role: String) -> void:
 func _run_host() -> void:
 	_check(Net.host(_port) == OK, "hosts on port %d" % _port)
 	var pids: Dictionary[String, int] = {}
-	for role: String in ["alice", "bob", "old", "cheat"]:
+	for role: String in ["alice", "bob", "old", "cheat", "vandal"]:
 		pids[role] = _launch(role)
 	await _exited_well(pids.old, "old")
 	await _exited_well(pids.cheat, "cheat")
-	await _until(func() -> bool: return Net.players.size() == 3, "alice and bob are in")
+	await _until(func() -> bool: return Net.players.size() == 4, "alice, bob and vandal are in")
 	_check(Net.start_blocker() != "", "cannot start yet: " + Net.start_blocker())
 	Net.set_config("rounds", 3)
 	Net.add_bot(Presets.all()[0], 2)
 	await _until(func() -> bool: return Net.start_blocker() == "", "everyone is ready")
 	Net.start_match()
+	await _until(func() -> bool: return get_tree().current_scene is Match, "the match opens")
+	var game := get_tree().current_scene as Match
+	await _until(func() -> bool: return game.state == Match.State.FIGHT, "the fight begins")
+	await _exited_well(pids.vandal, "vandal")
+	_check(is_instance_valid(game) and game.state == Match.State.FIGHT, "the fight survives the vandal")
+	_check(game.robots.size() == 5 and Net.players.has(-1) and Net.players[1].name == "Host" and Net.config.rounds == 3, "nothing was changed")
+	_check(game.robots.values().all(func(robot: Robot) -> bool:
+		return robot.global_position.is_finite() and robot.input.aim.is_finite() and absf(robot.input.throttle) <= 1.0), "all robots are sound")
 	await _exited_well(pids.bob, "bob")
 	await _until(func() -> bool: return Net.players.size() == 3, "bob is gone from the roster")
 	Net.return_to_lobby()
@@ -116,6 +125,47 @@ func _play() -> void:
 	Net.set_ready(true)
 	await _until(func() -> bool: return App.current == &"match", "the match opens")
 	await get_tree().create_timer(1.5).timeout
+
+
+func _run_vandal() -> void:
+	Net.join("127.0.0.1", _port)
+	await _play()
+	var game := get_tree().current_scene as Match
+	await _until(func() -> bool: return game.state == Match.State.FIGHT, "the fight begins")
+	var deep: Array = []
+	for i in 60:
+		deep = [deep]
+	var rubbish: Array = [null, true, -1, 1 << 62, NAN, INF, "x".repeat(3000), &"x", Vector3(NAN, INF, 0), {}, {1: {2: 3}}, [], deep,
+		[NAN, NAN, 1, Vector3.INF], [1.0, 1.0, 1 << 62, Vector3(1e30, -1e30, 1e30)], [1.0, 1.0, 1.0, 1.0], ["", {}, [], null],
+		PackedByteArray([255, 0, 1]), Transform3D(), NodePath("/root"), Callable(), Signal(), RID()]
+	var aimed: Array[StringName] = [&"_player_input", &"_loaded", &"_welcome", &"_begin_round", &"_set_state", &"_set_scores", &"_closing", &"_confirm_closing",
+		&"_snapshot", &"_events", &"_lossy_events"]
+	var lobby: Array[StringName] = [&"_request_ready", &"_request_blueprint", &"_request_team", &"_sync_config", &"_sync_player",
+		&"_sync_removed", &"_sync_pings", &"_welcome", &"_goodbye", &"_enter_match", &"_enter_lobby"]
+	for thing: Variant in rubbish:
+		for method in aimed:
+			game.replicator.rpc_id(1, method, thing)
+			game.replicator.rpc_id(1, method, game.epoch, thing)
+		game.replicator.rpc_id(1, &"_player_input", game.epoch, thing)
+		for method in lobby.slice(3):
+			Net.rpc_id(1, method, thing)
+			Net.rpc_id(1, method, 1, thing)
+		Net.rpc_id(1, lobby[rubbish.find(thing) % 3], thing)
+		await get_tree().create_timer(0.05).timeout
+	for i in 40:
+		var bytes := PackedByteArray()
+		for n in 1 + i * 5:
+			bytes.append(randi() % 256)
+		(multiplayer as SceneMultiplayer).send_bytes(bytes, 1)
+		# Past the API: what looks like RPCs, paths and spawns with nonsense in them.
+		multiplayer.multiplayer_peer.set_target_peer(1)
+		multiplayer.multiplayer_peer.put_packet(bytes)
+	await get_tree().create_timer(0.5).timeout
+	_check(Net.is_active(), "is still tolerated")
+	for i in 100:
+		game.replicator.rpc_id(1, &"_loaded")
+	await _until(func() -> bool: return _ended != "", "is thrown out for flooding")
+	_check(_ended == "Too many requests.", _ended)
 
 
 ## These two need more control than the autoload gives, so they use a Net of their own.

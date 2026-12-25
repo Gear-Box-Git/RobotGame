@@ -180,7 +180,7 @@ func _refresh_header() -> void:
 
 
 func _host() -> void:
-	if Net.host() == OK:
+	if Net.host(Net.host_port) == OK:
 		_show_room()
 	else:
 		_show_browse(Net.last_error)

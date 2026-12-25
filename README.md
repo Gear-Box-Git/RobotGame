@@ -30,6 +30,8 @@ The game uses UDP port 24680, and 24681 to 24683 to find games.
 Open the folder in Godot 4.7.2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the code fits together.
 
 * `tools/test.sh` runs the tests (needs `godot` on the path).
-* `godot --headless --path . res://tests/net/processes.tscn` and `tests/match/run.sh` test real network play between processes.
+* `godot --headless --path . res://tests/net/journey.tscn` plays a whole LAN evening in about a minute: a host and three
+  guests in separate processes, one of them over a bad line, using the real screens. It compares what everyone saw.
+* `godot --headless --path . res://tests/net/processes.tscn` (refusals, cheating and broken clients) and `tests/match/run.sh` test real network play between processes.
 * `godot --headless --fixed-fps 60 --path . res://tools/balance/balance.tscn` lets the preset robots fight each other and prints statistics.
 * `godot --headless --path . --export-release Windows` writes `build/RobotGame.exe`.

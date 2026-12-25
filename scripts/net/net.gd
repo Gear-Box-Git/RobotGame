@@ -33,6 +33,9 @@ const JOIN_TIMEOUT := 8.0
 const SPARE_CONNECTIONS := 8
 const TIMEOUT_MIN_MS := 5000
 const TIMEOUT_MAX_MS := 12000
+## While a machine opens the match screen it may not answer at all for a while.
+const LOADING_TIMEOUT_MIN_MS := 20000
+const LOADING_TIMEOUT_MAX_MS := 25000
 const MAX_BLUEPRINT_BYTES := 32768
 const MAX_ANNOUNCE_BYTES := 512
 const MAX_LISTED_HOSTS := 32
@@ -54,6 +57,8 @@ var last_error := ""
 var in_match := false
 ## The port a hosted session listens on.
 var session_port := PORT
+## The port the lobby hosts on. Tests change it so that they can run beside a game.
+var host_port := PORT
 
 var _state := State.OFFLINE
 var _protocol := PROTOCOL
@@ -323,8 +328,18 @@ func start_match() -> void:
 		return
 	in_match = true
 	if _state == State.HOSTING:
+		for id in multiplayer.get_peers():
+			be_patient(id, true)
 		_enter_match.rpc()
 	_change_screen(&"match")
+
+
+## How long a silent peer is kept: longer while it may be loading the match.
+func be_patient(id: int, loading: bool) -> void:
+	var peer := _enet.get_peer(id) if _enet != null and multiplayer.get_peers().has(id) else null
+	if peer != null:
+		peer.set_timeout(0, LOADING_TIMEOUT_MIN_MS if loading else TIMEOUT_MIN_MS,
+			LOADING_TIMEOUT_MAX_MS if loading else TIMEOUT_MAX_MS)
 
 
 ## Sends every machine back to the lobby after a match. Players must get ready again.
@@ -534,8 +549,11 @@ func _on_auth_data(id: int, bytes: PackedByteArray) -> void:
 
 
 func _on_peer_connected(id: int) -> void:
+	be_patient(id, false)
 	if _enet != null and _enet.get_peer(id) != null:
-		_enet.get_peer(id).set_timeout(0, TIMEOUT_MIN_MS, TIMEOUT_MAX_MS)
+		# ENet throws unreliable packets away when the ping wavers, as it does on Wi-Fi. A match needs
+		# far too little bandwidth for that to help.
+		_enet.get_peer(id).throttle_configure(5000, ENetPacketPeer.PACKET_THROTTLE_SCALE, 0)
 	if _state != State.HOSTING:
 		return
 	var accepted: Dictionary = _pending.get(id, {})
@@ -566,8 +584,9 @@ func _on_authentication_failed(id: int) -> void:
 		_fail_join("The host closed the connection.")
 
 
-## The id of the player who sent the current request, or 0 when it must be ignored.
-func _requester() -> int:
+## The id of the player who sent the request (RPC) being handled, or 0 when it must be ignored.
+## Counts them, and throws out whoever sends far too many.
+func requester() -> int:
 	var id := multiplayer.get_remote_sender_id()
 	if _state != State.HOSTING or not players.has(id):
 		return 0
@@ -599,14 +618,14 @@ func _apply_blueprint(id: int, bp: RobotBlueprint) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_ready(ready_now: Variant) -> void:
-	var id := _requester()
+	var id := requester()
 	if id != 0 and ready_now is bool:
 		_apply_ready(id, ready_now)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_blueprint(bytes: Variant) -> void:
-	var id := _requester()
+	var id := requester()
 	if id == 0 or not bytes is PackedByteArray:
 		return
 	var bp := _legal_blueprint(_unpack(bytes, MAX_BLUEPRINT_BYTES))
@@ -616,7 +635,7 @@ func _request_blueprint(bytes: Variant) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_team(team: Variant) -> void:
-	var id := _requester()
+	var id := requester()
 	if id != 0 and team is int:
 		set_player_team(id, team)
 
@@ -758,6 +777,7 @@ func _goodbye(reason: String) -> void:
 func _enter_match() -> void:
 	if _from_host() and _state == State.JOINED:
 		in_match = true
+		be_patient(1, true)
 		_change_screen(&"match")
 
 

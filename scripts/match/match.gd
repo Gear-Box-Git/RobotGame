@@ -65,6 +65,13 @@ var _leaving := false
 
 
 func _ready() -> void:
+	if not Net.is_active():
+		# The session ended while this screen was loading, too early for the signal below.
+		_leaving = true
+		closing = true
+		set_physics_process(false)
+		App.goto(&"menu", {message = Net.last_error})
+		return
 	is_host = multiplayer.is_server()
 	local_id = Net.local_id()
 	# Input and bots must act before the robots simulate in the same tick.
@@ -153,8 +160,11 @@ func request_leave() -> void:
 		App.goto(&"menu")
 		return
 	# Clients stop sending before this scene goes away, or their packets hit nothing.
-	replicator.announce_closing()
-	await get_tree().create_timer(0.2).timeout
+	await replicator.announce_closing()
+	if not is_inside_tree():
+		return
+	# Their last packets may still be on the way.
+	await get_tree().create_timer(0.1).timeout
 	var next := App.after_match
 	App.after_match = &""
 	if next != &"" and Net.is_solo():

@@ -27,7 +27,8 @@ func _init() -> void:
 			var ours: Array = host[part].robots[id]
 			var theirs: Array = client[part].robots.get(id, [Vector3.INF, false])
 			_check("%s match: robot %d within %.2f m, alive %s" % [part, id, ours[0].distance_to(theirs[0]), ours[1]],
-				ours[0].distance_to(theirs[0]) < TOLERANCE and ours[1] == theirs[1])
+				# A wreck is invisible, so nothing moves it to its last position.
+				(ours[0].distance_to(theirs[0]) < TOLERANCE or not ours[1]) and ours[1] == theirs[1])
 	var played: Array = host.states.filter(_not_loading)
 	_check("same sequence of states, rounds, winners and scores (%d)" % played.size(),
 		played.size() > 8 and played == client.states.filter(_not_loading))
