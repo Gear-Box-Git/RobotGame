@@ -823,6 +823,9 @@ func _on_arena_event(event_name: StringName, pos: Vector3) -> void:
 	elif text.contains("fire") or text.contains("flame") or text.contains("lava") or text.contains("burn"):
 		_particles.burst(FxEmitters.FIRE, pos, Vector3.UP, 0.9, Color.WHITE, 0.8)
 		_particles.burst(FxEmitters.SPARK_BIG, pos, Vector3.UP, 0.7, Color.WHITE, 0.7)
+	elif text.begins_with("ice_break"):
+		_particles.burst(FxEmitters.STEAM, pos, Vector3.UP, 1.8, Color.WHITE, 1.2)
+		add_shake(pos, 0.12, 14.0)
 	elif text.contains("steam") or text.contains("vent") or text.contains("launch") or text.contains("jump"):
 		_particles.burst(FxEmitters.STEAM, pos, Vector3.UP, 1.5, Color.WHITE, 1.4)
 	elif text.contains("heal") or text.contains("repair") or text.contains("pickup"):

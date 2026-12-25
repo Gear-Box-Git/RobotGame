@@ -32,8 +32,8 @@ const LOOP_DB := {
 }
 const ARENA_SOUNDS := {
 	"boom explo mine barrel": &"explosion_small", "zap electric shock tesla spark arc": &"zap",
-	"fire flame lava burn steam vent": &"steam", "saw blade grind": &"scrape", "warn alarm siren beep": &"countdown",
-	"launch jump bounce flip": &"flip", "pickup heal repair": &"repair", "land fall thud": &"thud",
+	"fire flame lava burn steam vent": &"steam", "saw blade grind shred": &"scrape", "warn alarm siren beep": &"countdown",
+	"launch jump bounce flip": &"flip", "pickup heal repair": &"repair", "land fall thud ice_break": &"thud",
 }
 
 

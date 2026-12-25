@@ -5,6 +5,8 @@ extends RefCounted
 
 const SURFACE := preload("res://scripts/arena/shaders/surface.gdshader")
 const ROCK := preload("res://scripts/arena/shaders/rock.gdshader")
+const BASALT := preload("res://scripts/arena/shaders/basalt.gdshader")
+const ICE := preload("res://scripts/arena/shaders/ice.gdshader")
 const GLOW := preload("res://scripts/arena/shaders/glow.gdshader")
 const BEAM := preload("res://scripts/arena/shaders/beam.gdshader")
 const CROWD := preload("res://scripts/arena/shaders/crowd.gdshader")
@@ -89,6 +91,16 @@ static func rock(params: Dictionary = {}) -> ShaderMaterial:
 	var mat := _textured(ROCK, params)
 	mat.set_shader_parameter(&"bumps", noise(&"bumps"))
 	return mat
+
+
+static func basalt(params: Dictionary = {}) -> ShaderMaterial:
+	var mat := _textured(BASALT, params)
+	mat.set_shader_parameter(&"bumps", noise(&"bumps"))
+	return mat
+
+
+static func ice(params: Dictionary = {}) -> ShaderMaterial:
+	return _textured(ICE, params)
 
 
 static func glow(energy := 2.0, pulse := 0.0) -> ShaderMaterial:
