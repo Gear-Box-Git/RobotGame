@@ -30,8 +30,8 @@ The game uses UDP port 24680, and 24681 to 24683 to find games.
 
 ### Playing over the internet
 
-The players' PCs connect directly to the host's PC, so the host should have the best connection, and players see each
-other's internet address as in any peer-to-peer game. No account is needed.
+The players' PCs connect directly to the host's PC, so the host should have the best connection. The host and each
+guest can see each other's internet address, as in any peer-to-peer game. No account is needed.
 
 Some routers, and most mobile hotspots, do not let two PCs connect directly. If a friend cannot join, the host
 should turn on UPnP in the router, or forward UDP port 24680 to their PC.
