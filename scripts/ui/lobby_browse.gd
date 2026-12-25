@@ -1,13 +1,17 @@
 class_name LobbyBrowse
 extends VBoxContainer
-## Choosing a game: the ones found on the LAN, an address typed by hand, or hosting one.
+## Choosing a game: a room code from a friend, one found on the LAN, an address typed by hand, or hosting one.
 
 signal join_requested(address: String, port: int)
+## A code that RoomCode.clean() accepted.
+signal code_entered(code: String)
 signal host_requested
+signal host_online_requested
 
 var _rows: VBoxContainer
 var _searching: Control
 var _searching_label: Label
+var _code: LineEdit
 var _address: LineEdit
 var _error_panel: PanelContainer
 var _error: Label
@@ -33,7 +37,7 @@ func _init() -> void:
 	_searching_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	searching_text.add_child(_searching_label)
 	var help := LobbyKit.paragraph("Games on the same network show up here by themselves. "
-		+ "If a friend is hosting and you see nothing, type the address shown on their screen.")
+		+ "If a friend is hosting at your place and you see nothing, type the address shown on their screen.")
 	help.custom_minimum_size.x = 520
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	searching_text.add_child(help)
@@ -46,6 +50,8 @@ func _init() -> void:
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_rows)
 	list.add_child(scroll)
+	list.add_child(LobbyKit.paragraph("Nothing works? The first time, Windows asks whether RobotGame may use the network. "
+		+ "Allow it on every PC. If you missed the question: Windows Security › Firewall › Allow an app."))
 	var games := LobbyKit.section("Games on your network", list)
 	games.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.add_child(games)
@@ -53,6 +59,17 @@ func _init() -> void:
 	var side := LobbyKit.column(20)
 	side.custom_minimum_size.x = 420
 	split.add_child(side)
+	var online := LobbyKit.column(12)
+	online.add_child(LobbyKit.paragraph("Type the room code your friend sees after choosing Host online game."))
+	_code = LineEdit.new()
+	_code.placeholder_text = "K7QM-4XBD"
+	_code.max_length = 20
+	_code.add_theme_font_size_override(&"font_size", 26)
+	_code.text_submitted.connect(func(_text: String) -> void: _join_with_code())
+	_code.text_changed.connect(func(_text: String) -> void: show_error(""))
+	online.add_child(_code)
+	online.add_child(LobbyKit.button("Join with code", _join_with_code, &"PrimaryButton"))
+	side.add_child(LobbyKit.section("Join over the internet", online))
 	var manual := LobbyKit.column(12)
 	_address = LineEdit.new()
 	_address.placeholder_text = "192.168.1.20"
@@ -60,15 +77,17 @@ func _init() -> void:
 	_address.text_submitted.connect(func(_text: String) -> void: _join_typed())
 	_address.text_changed.connect(func(_text: String) -> void: show_error(""))
 	manual.add_child(_address)
-	manual.add_child(LobbyKit.button("Join this address", _join_typed, &"PrimaryButton"))
+	manual.add_child(LobbyKit.button("Join this address", _join_typed))
 	side.add_child(LobbyKit.section("Join by address", manual))
 	var hosting := LobbyKit.column(12)
 	hosting.add_child(LobbyKit.paragraph("Open a room on this PC. Up to %d players and bots." % Net.MAX_PLAYERS))
-	hosting.add_child(LobbyKit.button("Host a game", func() -> void: host_requested.emit()))
+	var choices := LobbyKit.row(12)
+	for choice: Array in [["Host online", host_online_requested], ["Host on LAN", host_requested]]:
+		var button := LobbyKit.button(choice[0], (choice[1] as Signal).emit)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choices.add_child(button)
+	hosting.add_child(choices)
 	side.add_child(LobbyKit.section("Or start your own", hosting))
-	side.add_child(LobbyKit.section("Nothing works?", LobbyKit.paragraph(
-		"The first time, Windows asks whether RobotGame may use the network. Allow it for private networks on "
-		+ "every PC. If you missed the question: Windows Security › Firewall › Allow an app.")))
 
 
 func _ready() -> void:
@@ -86,13 +105,22 @@ func _process(delta: float) -> void:
 
 
 func focus_first() -> void:
-	_address.grab_focus()
-	_address.caret_column = _address.text.length()
+	_code.grab_focus()
 
 
 func show_error(message: String) -> void:
 	_error.text = message
 	_error_panel.visible = message != ""
+
+
+func _join_with_code() -> void:
+	var code := RoomCode.clean(_code.text)
+	if code == "":
+		GameEvents.ui_sound.emit(&"error")
+		show_error("A room code has %d letters and digits, for example K7QM-4XBD. It never holds I, O, 0 or 1." % RoomCode.LENGTH)
+		return
+	_code.text = RoomCode.pretty(code)
+	code_entered.emit(code)
 
 
 func _join_typed() -> void:

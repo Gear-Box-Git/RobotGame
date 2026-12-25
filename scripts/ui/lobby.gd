@@ -1,5 +1,5 @@
 extends Control
-## The lobby screen. `App.args.mode` is "join", "host" or "solo" for a fresh start from the menu;
+## The lobby screen. `App.args.mode` is "join", "host", "online" or "solo" for a fresh start from the menu;
 ## without it the room of the running session is shown, or the list of games when there is none.
 
 var _title: Label
@@ -20,6 +20,8 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_build()
 	Net.joined.connect(_show_room)
+	Net.hosted.connect(_show_room)
+	Net.host_failed.connect(_show_browse)
 	Net.join_failed.connect(_show_browse)
 	Net.session_ended.connect(_show_browse)
 	# Consumed, so that coming back from the builder or a match continues the session.
@@ -28,6 +30,9 @@ func _ready() -> void:
 	match mode:
 		"host":
 			_host()
+		"online":
+			_show_browse("")
+			_host_online()
 		"solo":
 			Net.start_solo()
 			Net.add_bot(LobbyRoom.random_bot(), 1)
@@ -44,7 +49,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Net.stop_discovery()
-	if Net.is_connecting():
+	if Net.is_connecting() or Net.is_opening():
 		Net.leave()
 
 
@@ -145,7 +150,9 @@ func _show_browse(error: String) -> void:
 		_clear_body()
 		_browse = LobbyBrowse.new()
 		_browse.join_requested.connect(_join)
+		_browse.code_entered.connect(_join_code)
 		_browse.host_requested.connect(_host)
+		_browse.host_online_requested.connect(_host_online)
 		_body.add_child(_browse)
 		_browse.focus_first()
 	_connecting.hide()
@@ -186,13 +193,27 @@ func _host() -> void:
 		_show_browse(Net.last_error)
 
 
+func _host_online() -> void:
+	_show_progress("Opening a room on the internet...")
+	Net.host_online(Net.host_port)
+
+
 func _join(address: String, port: int) -> void:
+	_show_progress("Connecting to %s..." % address)
+	Net.join(address, port)
+
+
+func _join_code(code: String) -> void:
+	_show_progress("Looking for room %s..." % RoomCode.pretty(code))
+	Net.join_code(code)
+
+
+func _show_progress(text: String) -> void:
 	_browse.show_error("")
-	_connecting_label.text = "Connecting to %s..." % address
+	_connecting_label.text = text
 	_connecting_for = 0.0
 	_connecting.show()
 	_cancel_button.grab_focus()
-	Net.join(address, port)
 
 
 func _cancel() -> void:

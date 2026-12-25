@@ -8,6 +8,11 @@ extends Node
 ## and nobody gets RPC access before the host has accepted them.
 
 signal hosts_changed
+## host_online() ends in one of these two.
+signal hosted
+signal host_failed(reason: String)
+## The room code or the state of the internet connection changed.
+signal online_changed
 signal joined
 signal join_failed(reason: String)
 ## Fires when an established session ends for a reason other than leave().
@@ -17,7 +22,7 @@ signal config_changed
 ## About once a second while others are connected. Ping changes do not fire players_changed.
 signal pings_changed
 
-enum State { OFFLINE, SOLO, HOSTING, CONNECTING, JOINED, CLOSING }
+enum State { OFFLINE, SOLO, OPENING, HOSTING, CONNECTING, JOINED, CLOSING }
 
 const PORT := 24680
 const DISCOVERY_PORT := 24681
@@ -69,6 +74,11 @@ var _enet: ENetMultiplayerPeer
 var _pending: Dictionary[int, Dictionary] = {}
 ## id -> [window start in ms, requests in it]
 var _request_counts: Dictionary[int, Array] = {}
+## Set while this machine hosts for, or joins through, the internet.
+var _online_host: OnlineHost
+var _online_guest: OnlineGuest
+## Routers that are still being asked to close a port again.
+var _closing_ports: Array[PortOpener] = []
 var _join_timer := 0.0
 var _join_target := ""
 var _join_port := PORT
@@ -103,10 +113,22 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	leave()
 	stop_discovery()
+	for opener in _closing_ports:
+		opener.finish()
+	_closing_ports.clear()
 
 
 func _process(delta: float) -> void:
-	if _state == State.CONNECTING:
+	if _online_host != null:
+		_online_host.poll(delta, in_match)
+	for opener: PortOpener in _closing_ports.duplicate():
+		if opener.is_finished():
+			opener.finish()
+			_closing_ports.erase(opener)
+	if _state == State.OPENING:
+		if _online_host.is_port_known():
+			_open_online_room()
+	elif _state == State.CONNECTING:
 		_poll_join(delta)
 	elif _state == State.HOSTING:
 		_poll_host(delta)
@@ -131,6 +153,21 @@ func is_connecting() -> bool:
 	return _state == State.CONNECTING
 
 
+## True between host_online() and its result.
+func is_opening() -> bool:
+	return _state == State.OPENING
+
+
+## The code friends type to join over the internet, or "" in any other session.
+func room_code() -> String:
+	return RoomCode.pretty(_online_host.code.text) if _online_host != null and _online_host.code != null else ""
+
+
+## Only means something while room_code() is not "".
+func online_status() -> OnlineHost.Status:
+	return _online_host.status if _online_host != null else OnlineHost.Status.STARTING
+
+
 func local_id() -> int:
 	return multiplayer.get_unique_id()
 
@@ -139,12 +176,48 @@ func local_id() -> int:
 func host(port := PORT) -> Error:
 	leave()
 	last_error = ""
+	return _open_room(port)
+
+
+## Hosts on the LAN and for everyone who knows room_code(). Ends in `hosted` or `host_failed`.
+func host_online(port := PORT) -> void:
+	leave()
+	last_error = ""
+	_state = State.OPENING
+	session_port = port
+	_online_host = OnlineHost.new(port, _plain_addresses())
+	_online_host.changed.connect(online_changed.emit)
+	if _online_host.start() != OK:
+		_fail_hosting.call_deferred(_port_taken(port))
+
+
+func _open_online_room() -> void:
+	if _open_room(session_port) != OK:
+		_fail_hosting(last_error)
+		return
+	_online_host.serve(_enet.host)
+	hosted.emit()
+	online_changed.emit()
+
+
+func _fail_hosting(reason: String) -> void:
+	if _state == State.OPENING:
+		leave()
+		last_error = reason
+		host_failed.emit(reason)
+
+
+func _port_taken(port: int) -> String:
+	return ("Could not open port %d. Another program is using it, most likely "
+		+ "a second copy of the game that is already hosting.") % port
+
+
+func _open_room(port: int) -> Error:
 	var enet := ENetMultiplayerPeer.new()
 	enet.set_bind_ip("0.0.0.0")
 	var error := enet.create_server(port, MAX_PLAYERS - 1 + SPARE_CONNECTIONS)
 	if error != OK:
-		last_error = ("Could not open port %d. Another program is using it, most likely "
-			+ "a second copy of the game that is already hosting.") % port
+		last_error = _port_taken(port)
 		return error
 	_enet = enet
 	_open_multiplayer()
@@ -186,19 +259,38 @@ func join(ip: String, port := PORT) -> Error:
 	return OK
 
 
-## Also cancels a join that is still connecting.
+## Joins a game on the internet. Ends in `joined` or `join_failed`.
+func join_code(typed: String) -> void:
+	leave()
+	last_error = ""
+	_state = State.CONNECTING
+	var code := RoomCode.clean(typed)
+	if code == "":
+		_fail_join("\"%s\" is not a room code. It has %d letters and digits, like %s."
+			% [typed.strip_edges().left(20), RoomCode.LENGTH, "K7QM-4XBD"])
+		return
+	_online_guest = OnlineGuest.new(code, _plain_addresses())
+	_online_guest.try_address.connect(_try_online_address)
+	_online_guest.failed.connect(_fail_join)
+	if _online_guest.start() != OK:
+		_fail_join("Could not open a connection to the internet.")
+
+
+## Also cancels a join or host_online() that has not finished.
 func leave() -> void:
 	_state = State.OFFLINE
+	if _online_host != null:
+		var opener := _online_host.close()
+		if opener != null:
+			_closing_ports.append(opener)
+		_online_host = null
+	_end_online_search()
 	_stop_announcing()
 	if _resolve_id != IP.RESOLVER_INVALID_ID:
 		IP.erase_resolve_item(_resolve_id)
 		_resolve_id = IP.RESOLVER_INVALID_ID
-	if _enet != null:
-		_enet.close()
-		_enet = null
-		(multiplayer as SceneMultiplayer).auth_callback = Callable()
-	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
-		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	_drop_connection()
+	(multiplayer as SceneMultiplayer).auth_callback = Callable()
 	players.clear()
 	_pending.clear()
 	_request_counts.clear()
@@ -653,7 +745,41 @@ func _connect_to(ip: String) -> Error:
 	return OK
 
 
+func _try_online_address(address: Array, local_port: int) -> void:
+	_drop_connection()
+	var enet := ENetMultiplayerPeer.new()
+	# On failure the search goes on to the next address by itself.
+	if enet.create_client(address[0], address[1], 0, 0, 0, local_port) == OK:
+		_enet = enet
+		_open_multiplayer()
+
+
+func _drop_connection() -> void:
+	if _enet != null:
+		_enet.close()
+		_enet = null
+	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+
+
+## The search keeps running until the host has let this player in, or not.
+func _end_online_search() -> void:
+	if _online_guest != null:
+		_online_guest.close()
+		_online_guest = null
+
+
+func _plain_addresses() -> PackedStringArray:
+	var out := PackedStringArray()
+	for entry in local_addresses():
+		out.append(entry.ip)
+	return out
+
+
 func _poll_join(delta: float) -> void:
+	if _online_guest != null:
+		_online_guest.poll(delta)
+		return
 	_join_timer -= delta
 	if _resolve_id != IP.RESOLVER_INVALID_ID:
 		var status := IP.get_resolve_item_status(_resolve_id)
@@ -672,11 +798,18 @@ func _poll_join(delta: float) -> void:
 
 func _on_peer_authenticating(id: int) -> void:
 	if _state == State.CONNECTING and id == 1:
+		if _online_guest != null:
+			# This address works. From here on JOIN_TIMEOUT applies.
+			_end_online_search()
+			_join_target = "the host"
+			_join_timer = JOIN_TIMEOUT
 		(multiplayer as SceneMultiplayer).send_auth(1, _pack({protocol = _protocol, name = _local_name(),
 			blueprint = _local_blueprint().to_dict()}))
 
 
 func _on_connection_failed() -> void:
+	if _online_guest != null:
+		return
 	_fail_join(("No answer from %s. Check the address, that the game is being hosted, and that "
 		+ "Windows Firewall allows RobotGame on the host's PC.") % _join_target)
 

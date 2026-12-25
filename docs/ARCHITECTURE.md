@@ -12,7 +12,7 @@ Everything visible is built from code; there are no imported art files.
 | `scripts/robot` | `RobotBlueprint` (design data), `Garage` and `Presets`, `RobotInput`, `Robot` (simulation) |
 | `scripts/combat` | `WeaponSystem`, projectiles, melee |
 | `scripts/builder` | The builder screen |
-| `scripts/net` | Autoload `Net`: sessions, LAN discovery, lobby roster |
+| `scripts/net` | Autoload `Net`: sessions, LAN discovery, lobby roster. `online/`: joining over the internet by room code |
 | `scripts/match` | `Match`: rounds, spawning, replication; camera and player input |
 | `scripts/arena` | `Arena` and hazards |
 | `scripts/ai` | `BotBrain` |
@@ -47,6 +47,22 @@ the event on clients, and effects, sound and HUD only listen.
 Projectiles are simulated on the server. Clients fly a visual copy from `projectile_spawned` until
 `projectile_ended`. A mine is a projectile that sticks where it lands: every machine lets its own copy
 land, the server decides when it goes off.
+
+## Internet play
+
+The session is the same as on the LAN; `scripts/net/online` only finds an address that ENet can connect to.
+
+1. `StunProbe` learns the public address of the UDP port that ENet is about to use, then frees the port. This is why
+   `Net.host_online` takes a moment and ends in a signal.
+2. `NoteChannel` carries notes between host and guest through public MQTT brokers. `RoomCode` turns the code into the topic and
+   the keys that seal the notes.
+3. The guest sends its addresses, the host answers with its own, and both send packets at each other until one gets
+   through (`OnlineHost`, `OnlineGuest`). The host does this from ENet's own socket. ENet ignores such packets because their first
+   two bytes name a peer that cannot exist; keep that true for `PUNCH_MAGIC`.
+4. The guest's ENet connects from the port that the router now lets pass. The usual joining step follows.
+
+`PortOpener` also asks the host's router for the port over UPnP, which helps guests whose router is strict. When both routers
+are strict there is no direct way; that would take a relay server, which the game does not have.
 
 ## Arenas
 

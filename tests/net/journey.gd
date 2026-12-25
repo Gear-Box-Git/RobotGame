@@ -340,13 +340,13 @@ func _join_from_list() -> void:
 	if _args.has("address"):
 		await _join_by_address(_args.address)
 		return
-	await _click("JoinLanGame")
+	await _click("JoinGame")
 	await _until(func() -> bool: return Net.hosts.size() == 1 and Net.hosts[0].name == "Host", "the host shows up by itself")
 	await _click("Join")
 
 
 func _join_by_address(address: String) -> void:
-	await _click("JoinLanGame")
+	await _click("JoinGame")
 	await _until(func() -> bool: return _screen().name == "Lobby", "the list opens")
 	_screen()._browse._address.text = address
 	await _click("Join this address")
@@ -417,7 +417,7 @@ func _run_bob() -> void:
 	await _frames(3)
 	_expect(_notice() == "", "leaving on purpose needs no explanation")
 	if not _args.has("address"):
-		await _click("JoinLanGame")
+		await _click("JoinGame")
 		await _until(func() -> bool: return Net.hosts.size() == 1 and Net.hosts[0].in_match, "sees that the match is running")
 		_expect(_find_button("Join") == null, "cannot join a running match")
 		await _shot("list")

@@ -1,0 +1,29 @@
+name: Internet play
+
+# Uses the real public services, which come without guarantees, so this does not run for every change.
+on:
+  pull_request:
+    paths: [scripts/net/online/**, tests/net/live/**, .github/workflows/internet.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  live:
+    name: Live (${{ matrix.role }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [services, host, guest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+      - run: godot --headless --path . res://tests/net/live/live.tscn -- ${{ matrix.role }} ${{ github.run_id }}-${{ github.run_attempt }}

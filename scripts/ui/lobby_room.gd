@@ -25,6 +25,8 @@ var _robot_text: Label
 var _status: Label
 var _action: Button
 var _status_was := ""
+## Only in a room that is open to the internet.
+var _online_text: Label
 
 
 func _init() -> void:
@@ -71,6 +73,8 @@ func _ready() -> void:
 	Net.players_changed.connect(_refresh)
 	Net.config_changed.connect(_refresh)
 	Net.pings_changed.connect(_refresh_pings)
+	Net.online_changed.connect(_refresh_online)
+	_refresh_online()
 	# The robot may have been edited or renamed in the builder meanwhile.
 	var chosen := Garage.selected().to_dict()
 	if Net.players.has(Net.local_id()) and Net.players[Net.local_id()].blueprint != chosen:
@@ -151,11 +155,13 @@ func _time_names() -> PackedStringArray:
 
 func _build_invite_section() -> Control:
 	var content := LobbyKit.column(8)
+	if Net.room_code() != "":
+		_add_room_code(content)
 	var addresses := Net.local_addresses()
 	if addresses.is_empty():
 		content.add_child(LobbyKit.paragraph("This PC is not on a network. Connect to Wi-Fi or a cable, then host again.", UiTheme.TEXT))
 	else:
-		content.add_child(LobbyKit.paragraph("They see this game in their list, or type:"))
+		content.add_child(LobbyKit.paragraph("On your network they see this game in their list, or type:"))
 	for entry in addresses.slice(0, 3):
 		var line := LobbyKit.row()
 		var ip := LobbyKit.label(entry.ip, &"Value", 22, UiTheme.MUTED if entry.virtual else UiTheme.TEXT)
@@ -166,9 +172,7 @@ func _build_invite_section() -> Control:
 		adapter.tooltip_text = entry.adapter
 		adapter.mouse_filter = Control.MOUSE_FILTER_PASS
 		line.add_child(adapter)
-		var copy := LobbyKit.button("Copy", func() -> void: DisplayServer.clipboard_set(entry.ip), &"GhostButton")
-		copy.pressed.connect(func() -> void: copy.text = "Copied")
-		line.add_child(copy)
+		line.add_child(_copy_button(entry.ip))
 		content.add_child(line)
 	content.add_child(LobbyKit.paragraph("If Windows asks, allow RobotGame through the firewall on private networks.", UiTheme.MUTED, 14))
 	var scroll := ScrollContainer.new()
@@ -176,6 +180,47 @@ func _build_invite_section() -> Control:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(content)
 	return LobbyKit.section("Invite friends", scroll)
+
+
+func _copy_button(text: String) -> Button:
+	var copy := LobbyKit.button("Copy", func() -> void: DisplayServer.clipboard_set(text), &"GhostButton")
+	copy.pressed.connect(func() -> void: copy.text = "Copied")
+	return copy
+
+
+func _add_room_code(content: Control) -> void:
+	content.add_child(LobbyKit.paragraph("Online, they pick Join game and type:"))
+	var line := LobbyKit.row()
+	var code := LobbyKit.label(Net.room_code(), &"Value", 34, UiTheme.ACCENT)
+	code.name = "RoomCode"
+	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(code)
+	line.add_child(_copy_button(Net.room_code()))
+	content.add_child(line)
+	_online_text = LobbyKit.paragraph("", UiTheme.MUTED, 14)
+	content.add_child(_online_text)
+
+
+func _refresh_online() -> void:
+	if _online_text == null:
+		return
+	var text := ""
+	var color := UiTheme.MUTED
+	match Net.online_status():
+		OnlineHost.Status.STARTING:
+			text = "Announcing the room..."
+		OnlineHost.Status.READY:
+			text = "Open. The code works until you leave this room."
+			color = UiTheme.GOOD
+		OnlineHost.Status.STRICT:
+			text = ("Open, but your router may keep some friends out. Turning on UPnP in the router, or forwarding "
+				+ "UDP port %d to this PC, fixes that.") % Net.session_port
+			color = UiTheme.ACCENT
+		OnlineHost.Status.NO_SERVICE:
+			text = "The code does not work right now: no connection to the internet service. Still trying."
+			color = UiTheme.BAD
+	_online_text.text = text
+	_online_text.add_theme_color_override(&"font_color", color)
 
 
 func _refresh() -> void:
