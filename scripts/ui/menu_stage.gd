@@ -93,7 +93,7 @@ func _frame() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var aspect := maxf(view.x / maxf(view.y, 1.0), 0.5)
 	var reach := maxf(_radius, _height * 0.75)
-	var distance := reach / tan(deg_to_rad(_camera.fov * 0.5)) * 1.55 + 0.8
+	var distance := reach / tan(deg_to_rad(_camera.fov * 0.5)) * 1.3 + 0.8
 	var target := Vector3(0, _height * 0.5 + 0.12, 0)
 	_camera.position = target + Vector3(0, 0.3, 1).normalized() * distance
 	_camera.look_at(target)

@@ -210,6 +210,24 @@ func test_only_the_host_may_ask_for_a_rematch() -> void:
 	_stop_hud()
 
 
+func test_clients_see_why_they_cannot_rematch() -> void:
+	_start_hud()
+	var kept := multiplayer.multiplayer_peer
+	var peer := ENetMultiplayerPeer.new()
+	peer.create_client("127.0.0.1", 45991)
+	multiplayer.multiplayer_peer = peer
+	await _state(Match.State.MATCH_END)
+	check(_hud._results.rematch.disabled, "disabled")
+	check((_hud._results.find_child("Note", true, false) as Label).visible, "with the reason")
+	check_eq(get_viewport().gui_get_focus_owner(), _hud._results.leave, "focus goes to a button that works")
+	_hud.open_menu()
+	check(not get_tree().paused, "a network match keeps running")
+	_hud.close_menu()
+	multiplayer.multiplayer_peer = kept
+	peer.close()
+	_stop_hud()
+
+
 func test_weapon_rows_group_and_count() -> void:
 	_start_hud()
 	var bp := RobotBlueprint.create_default()

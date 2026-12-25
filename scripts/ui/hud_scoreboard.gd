@@ -19,7 +19,7 @@ func _draw() -> void:
 	plate(rect.grow(1.0), UiTheme.LINE, 17.0)
 	plate(rect, Color(UiTheme.PANEL, 0.97), 16.0)
 	var online := not hud.is_offline()
-	var shift := -60.0 if online else 0.0
+	var shift := -82.0 if online else 0.0
 	var y := rect.position.y + 36.0
 	label(Vector2(rect.position.x + 26, y), "SCOREBOARD", &"display", 18, UiTheme.ACCENT)
 	for column in COLUMNS:
