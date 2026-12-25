@@ -1,0 +1,82 @@
+name: Test and build
+
+on:
+  pull_request:
+  push:
+    branches: [main, claude/project-thread-8ftnns]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  test:
+    name: Test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The network tests depend on timing, so each gets a machine of its own.
+        include:
+          - name: game
+            run: tools/test.sh
+          - name: LAN evening
+            run: godot --headless --path . res://tests/net/journey.tscn
+          - name: LAN refusals
+            run: godot --headless --path . res://tests/net/processes.tscn
+          - name: LAN match
+            run: tests/match/run.sh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+      - run: ${{ matrix.run }}
+
+  build:
+    name: Build for Windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          windows-template: "true"
+      - run: |
+          mkdir -p build
+          godot --headless --path . --export-release Windows
+          test -s build/RobotGame.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RobotGame-windows
+          path: build/RobotGame.exe
+          if-no-files-found: error
+
+  start:
+    name: Start on Windows
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: RobotGame-windows
+      - name: Run the game for 300 frames
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP game.log
+          $game = Start-Process ./RobotGame.exe -PassThru -ArgumentList '--headless', '--log-file', $log, '--quit-after', '300'
+          $null = $game.Handle  # Without this the exit code is lost.
+          if (-not $game.WaitForExit(120000)) { $game.Kill(); throw 'The game did not quit within two minutes.' }
+          Get-Content $log
+          if ($game.ExitCode -ne 0) { throw "The game quit with code $($game.ExitCode)." }
+          if (Select-String -Path $log -Pattern 'ERROR' -CaseSensitive -Quiet) { throw 'The game logged errors.' }
