@@ -18,9 +18,11 @@ var _parts_age := 9.0
 var _hurt := 0.0
 ## [{pos: Vector3, id: int, age: float, power: float}]
 var _sources: Array[Dictionary] = []
+var _crosshair: HudLayer
 
 
 func _ready() -> void:
+	_crosshair = add_layer(_paint_crosshair, true)
 	GameEvents.hit.connect(_on_hit)
 	GameEvents.robot_destroyed.connect(_on_robot_destroyed)
 	GameEvents.parts_destroyed.connect(_on_parts_destroyed)
@@ -35,16 +37,26 @@ func reset() -> void:
 	_sources.clear()
 
 
-func _process(delta: float) -> void:
-	super(delta)
+func _advance(delta: float) -> void:
 	_hit_age += delta
 	_kill_age += delta
 	_tally_age += delta
 	_parts_age += delta
 	_hurt = move_toward(_hurt, 0.0, delta * 1.3)
-	for source in _sources:
-		source.age += delta
-	_sources = _sources.filter(func(s: Dictionary) -> bool: return s.age < SOURCE_TIME)
+	if not _sources.is_empty():
+		for source in _sources:
+			source.age += delta
+		_sources = _sources.filter(func(s: Dictionary) -> bool: return s.age < SOURCE_TIME)
+
+
+func _refresh() -> void:
+	var robot := hud.local_robot()
+	var fighting := robot != null and robot.alive and hud.state() == Match.State.FIGHT
+	_crosshair.redraw_for([robot.controls_enabled] if fighting else [])
+	var moving := _hit_age < HIT_TIME or _kill_age < KILL_TIME or _parts_age < TALLY_TIME \
+		or _tally_age < TALLY_TIME or (fighting and not _sources.is_empty()) or _edge_strength(robot) > 0.01
+	# Everything but the crosshair moves or fades all the time it is on screen.
+	redraw_for([Engine.get_process_frames()] if moving else [])
 
 
 func _on_hit(target_id: int, _part: int, amount: float, pos: Vector3, source_id: int) -> void:
@@ -88,12 +100,13 @@ func _on_robot_destroyed(robot_id: int, killer_id: int, _pos: Vector3) -> void:
 
 
 func _draw() -> void:
+	if look.is_empty():
+		return
 	var robot := hud.local_robot()
 	_draw_edges(robot)
 	var center := (size * 0.5).round()
 	var alive := robot != null and robot.alive
 	if alive and hud.state() == Match.State.FIGHT:
-		_draw_crosshair(center, robot.controls_enabled)
 		_draw_sources(center, robot)
 	if _hit_age < HIT_TIME:
 		_draw_cross(center, 9.0 + _hit_power * 4.0, 9.0 + _hit_power * 9.0, 2.5 + _hit_power,
@@ -113,7 +126,9 @@ func _draw() -> void:
 			Color(UiTheme.TEXT, clampf((TALLY_TIME - _tally_age) * 3.0, 0.0, 1.0)), -1, 6)
 
 
-func _draw_crosshair(center: Vector2, armed: bool) -> void:
+func _paint_crosshair(on: HudLayer) -> void:
+	var center := (size * 0.5).round()
+	var armed: bool = on.look[0]
 	var color := Color(UiTheme.TEXT, 0.95 if armed else 0.4)
 	var shadow := Color(0, 0, 0, 0.55 if armed else 0.25)
 	for pass_index in 2:
@@ -121,8 +136,8 @@ func _draw_crosshair(center: Vector2, armed: bool) -> void:
 		var thick := 5.0 if pass_index == 0 else 2.5
 		var extra := 1.25 if pass_index == 0 else 0.0
 		for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN]:
-			draw_line(center + direction * (11.0 - extra), center + direction * (21.0 + extra), tint, thick)
-		draw_circle(center, 3.2 if pass_index == 0 else 2.0, tint if pass_index == 0 else UiTheme.ACCENT)
+			on.draw_line(center + direction * (11.0 - extra), center + direction * (21.0 + extra), tint, thick)
+		on.draw_circle(center, 3.2 if pass_index == 0 else 2.0, tint if pass_index == 0 else UiTheme.ACCENT)
 
 
 func _draw_cross(center: Vector2, inner: float, length: float, thick: float, color: Color) -> void:
@@ -159,12 +174,17 @@ func _draw_sources(center: Vector2, robot: Robot) -> void:
 			center + out * (radius + 6.0) + side * 13.0, center + out * (radius + 6.0) - side * 13.0]), color)
 
 
-## Red screen edges when hurt, and a slow pulse while the core is nearly gone.
-func _draw_edges(robot: Robot) -> void:
+## How red the screen edges are: when hurt, and in a slow pulse while the core is nearly gone.
+func _edge_strength(robot: Robot) -> float:
 	var strength := _hurt
 	if robot != null and robot.alive and robot.blueprint != null and robot.blueprint.core_index() >= 0 \
 			and robot.parts.size() > robot.blueprint.core_index() and robot.core_fraction() < 0.3:
 		strength = maxf(strength, 0.22 + 0.12 * sin(Time.get_ticks_msec() * 0.006))
+	return strength
+
+
+func _draw_edges(robot: Robot) -> void:
+	var strength := _edge_strength(robot)
 	if strength <= 0.01:
 		return
 	# Two rings, so the red falls off quickly and then trails out.

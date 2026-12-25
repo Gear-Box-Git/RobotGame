@@ -31,8 +31,7 @@ func _finish() -> void:
 		Settings.put("controls_seen", true)
 
 
-func _process(delta: float) -> void:
-	super(delta)
+func _advance(delta: float) -> void:
 	if not hud.has_game() or get_tree().paused:
 		return
 	var open := is_open()
@@ -68,9 +67,14 @@ static func rows(robot: Robot) -> Array[Array]:
 	return out
 
 
+func _refresh() -> void:
+	var robot := hud.local_robot() if _shown > 0.0 else null
+	redraw_for([_shown, robot.get_instance_id()] if robot != null else [])
+
+
 func _draw() -> void:
 	var robot := hud.local_robot()
-	if _shown <= 0.0 or robot == null:
+	if look.is_empty() or robot == null:
 		return
 	var list := rows(robot)
 	var ease := 1.0 - (1.0 - _shown) * (1.0 - _shown)

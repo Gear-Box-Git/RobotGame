@@ -1,20 +1,66 @@
 class_name HudWidget
 extends Control
-## Base for the drawn pieces of the HUD: fills the screen, ignores the mouse, redraws every frame.
+## Base for the drawn pieces of the HUD: fills the screen, ignores the mouse.
+##
+## Drawing costs far more than deciding what to draw, so a widget lists what its picture depends
+## on in `look` every frame and draws again only when that list changes. Parts of a widget that
+## change at different times each get a layer.
 
 const EDGE := 28.0
 const BACKING := Color(0.055, 0.067, 0.086, 0.78)
 
 var hud: Hud
+## What the current picture was drawn from. Empty means nothing is shown.
+var look: Array = []
+
+var _layers: Array[HudLayer] = []
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# After the camera has moved.
+	process_priority = 20
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_advance(delta)
 	if is_visible_in_tree():
+		_refresh()
+
+
+## Moves timers and animations on, also while the widget is hidden.
+func _advance(_delta: float) -> void:
+	pass
+
+
+## Passes what is on screen now to `redraw_for`, here and on the layers.
+func _refresh() -> void:
+	pass
+
+
+func redraw_for(now: Array) -> void:
+	if now != look:
+		look = now
 		queue_redraw()
+
+
+## Shows nothing, here and on every layer.
+func blank() -> void:
+	redraw_for([])
+	for layer in _layers:
+		layer.redraw_for([])
+
+
+## Adds a layer. `paint` takes the layer and draws on it from its `look`.
+func add_layer(paint: Callable, below := false) -> HudLayer:
+	var layer := HudLayer.new()
+	layer.paint = paint
+	layer.hud = hud
+	layer.show_behind_parent = below
+	add_child(layer)
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_layers.append(layer)
+	return layer
 
 
 ## Draws text with its baseline at `at`. align -1 left, 0 centre, 1 right of `at`. Returns the width.

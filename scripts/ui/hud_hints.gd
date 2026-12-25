@@ -2,15 +2,20 @@ class_name HudHints
 extends HudWidget
 ## Status line under the crosshair area: overturned, crippled or spectating.
 
+const STATUS_INTERVAL := 0.1
+
 var _overturned := 0.0
+var _status: Array = []
+var _status_wait := 0.0
 
 
 func reset() -> void:
 	_overturned = 0.0
+	_status_wait = 0.0
 
 
-func _process(delta: float) -> void:
-	super(delta)
+func _advance(delta: float) -> void:
+	_status_wait -= delta
 	var robot := hud.local_robot()
 	var tipped := robot != null and robot.alive and hud.state() == Match.State.FIGHT and robot.global_basis.y.y < 0.35
 	_overturned = _overturned + delta if tipped else 0.0
@@ -39,22 +44,39 @@ func status(robot: Robot) -> Array:
 	return []
 
 
-func _draw() -> void:
-	var state := hud.state()
-	if not hud.has_game() or (state != Match.State.FIGHT and state != Match.State.COUNTDOWN):
+func _refresh() -> void:
+	if not hud.has_game() or hud.state() != Match.State.FIGHT:
+		redraw_for([])
 		return
 	var robot := hud.local_robot()
-	var y := size.y * 0.74
 	if robot == null or not robot.alive:
-		if state == Match.State.FIGHT:
-			_draw_spectating()
+		var viewed := hud.viewed_robot()
+		var own_wreck := viewed != null and viewed == robot
+		redraw_for([&"spectating", hud.name_of(viewed.robot_id) if viewed != null and not own_wreck else "",
+			own_wreck, hud.is_fighter(hud.local_id())])
 		return
 	if _overturned > 0.5:
-		_draw_overturned(robot, y)
+		# The title blinks all the time.
+		redraw_for([&"overturned", Time.get_ticks_msec()])
 		return
-	var line := status(robot)
-	if not line.is_empty() and state == Match.State.FIGHT:
-		label(Vector2(size.x * 0.5, y), line[0], &"display", 22, line[1], 0, 8)
+	if _status_wait <= 0.0:
+		_status_wait = STATUS_INTERVAL
+		_status = status(robot)
+	redraw_for([&"status", _status] if not _status.is_empty() else [])
+
+
+func _draw() -> void:
+	if look.is_empty():
+		return
+	match look[0]:
+		&"spectating":
+			_draw_spectating(look[1], look[2], look[3])
+		&"overturned":
+			var robot := hud.local_robot()
+			if robot != null:
+				_draw_overturned(robot, size.y * 0.74)
+		&"status":
+			label(Vector2(size.x * 0.5, size.y * 0.74), look[1][0], &"display", 22, look[1][1], 0, 8)
 
 
 func _draw_overturned(robot: Robot, y: float) -> void:
@@ -80,16 +102,15 @@ func _draw_overturned(robot: Robot, y: float) -> void:
 		label(Vector2(x, y), "boost", &"bold", 18, UiTheme.TEXT)
 
 
-func _draw_spectating() -> void:
+## `watched` is the name of the robot on screen, or "" when it is the player's wreck or unknown.
+func _draw_spectating(watched: String, own_wreck: bool, fighter: bool) -> void:
 	var middle := size.x * 0.5
 	var y := size.y - 74.0
-	var viewed := hud.viewed_robot()
-	var own_wreck := viewed != null and viewed == hud.local_robot()
 	var title := "DESTROYED" if own_wreck else "SPECTATING"
-	if viewed != null and not own_wreck:
-		title += " " + fit(hud.name_of(viewed.robot_id), &"title", 30, 420.0).to_upper()
-	var sub := "You are back next round" if hud.fighter_ids().has(hud.local_id()) else "You join the next match"
-	if viewed != null and not own_wreck:
+	if watched != "":
+		title += " " + fit(watched, &"title", 30, 420.0).to_upper()
+	var sub := "You are back next round" if fighter else "You join the next match"
+	if watched != "":
 		sub += ".  %s: next robot" % SettingsPanel.binding_text(&"fire_primary", true)
 	var width := maxf(text_width(title, &"title", 30), text_width(sub, &"bold", 17)) + 70.0
 	plate(Rect2(middle - width * 0.5, y - 38, width, 78), BACKING, 14.0)

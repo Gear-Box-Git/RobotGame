@@ -3,6 +3,8 @@ extends HudWidget
 ## The score table: shown while Tab is held and after each round.
 
 const ROW_HEIGHT := 38.0
+## Seconds between looks at the numbers.
+const INTERVAL := 0.2
 const WIDTH := 900.0
 const COLUMNS: Array[Array] = [["WINS", 500.0], ["KILLS", 590.0], ["LOSSES", 690.0], ["DAMAGE", 800.0]]
 
@@ -14,7 +16,13 @@ func table_rect() -> Rect2:
 	return Rect2((size.x - WIDTH) * 0.5, size.y * 0.29, WIDTH, height)
 
 
+func _refresh() -> void:
+	redraw_for([hud.state(), hud.fighter_ids().size(), floori(Time.get_ticks_msec() * 0.001 / INTERVAL)])
+
+
 func _draw() -> void:
+	if look.is_empty():
+		return
 	var rect := table_rect()
 	plate(rect.grow(1.0), UiTheme.LINE, 17.0)
 	plate(rect, Color(UiTheme.PANEL, 0.97), 16.0)
