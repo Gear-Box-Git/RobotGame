@@ -1,0 +1,52 @@
+name: Set up Godot
+description: Puts a checksum-verified Godot on the path and imports the project
+inputs:
+  version:
+    description: Godot version, such as 4.7.2
+    required: true
+  windows-template:
+    description: Set to "true" to also install the Windows export template
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/godot
+          ~/.local/share/godot/export_templates
+        key: godot-${{ inputs.version }}-windows-template-${{ inputs.windows-template }}
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        WINDOWS_TEMPLATE: ${{ inputs.windows-template }}
+      run: |
+        cd "$RUNNER_TEMP"
+        base="https://github.com/godotengine/godot/releases/download/$VERSION-stable"
+        editor="Godot_v$VERSION-stable_linux.x86_64"
+        templates="Godot_v$VERSION-stable_export_templates.tpz"
+        fetch() { curl -fsSL --retry 5 --retry-all-errors -O "$base/$1"; }
+
+        fetch SHA512-SUMS.txt
+        fetch "$editor.zip"
+        if [ "$WINDOWS_TEMPLATE" = true ]; then fetch "$templates"; fi
+        sha512sum --check --ignore-missing SHA512-SUMS.txt
+
+        mkdir -p ~/godot
+        unzip -qo "$editor.zip"
+        mv "$editor" ~/godot/godot
+        if [ "$WINDOWS_TEMPLATE" = true ]; then
+          # The full set is over 1 GB; only the one file the export needs is kept and cached.
+          folder=~/.local/share/godot/export_templates/$VERSION.stable
+          mkdir -p "$folder"
+          unzip -qoj "$templates" templates/version.txt templates/windows_release_x86_64.exe -d "$folder"
+          rm "$templates"
+        fi
+
+    - shell: bash
+      run: |
+        echo "$HOME/godot" >> "$GITHUB_PATH"
+        ~/godot/godot --headless --path . --import
