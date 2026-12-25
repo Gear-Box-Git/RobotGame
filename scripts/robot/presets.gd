@@ -13,7 +13,8 @@ const BACK := Vector3i(0, 0, 1)
 
 ## Fresh copies each call, so callers may edit them. The starter is always first.
 static func all() -> Array[RobotBlueprint]:
-	return [_starter(), _breaker(), _spatula(), _bulwark(), _phantom(), _hellmouth(), _ripsaw(), _stormcaller()]
+	return [_starter(), _breaker(), _spatula(), _bulwark(), _phantom(), _hellmouth(), _ripsaw(), _stormcaller(),
+		_longshot(), _dynamo(), _warthog()]
 
 
 ## Adds one part standing on the surface that `normal` points away from.
@@ -119,7 +120,6 @@ static func _bulwark() -> RobotBlueprint:
 	pair(bp, &"machine_gun", Vector3i(1, 2, 0), UP, 1)
 	put(bp, &"cannon", Vector3i(0, 2, 0), UP, 2)
 	pair(bp, &"battery", Vector3i(1, 1, 1), UP, 1)
-	put(bp, &"battery", Vector3i(0, 1, 1), UP, 1)
 	return bp
 
 
@@ -214,4 +214,61 @@ static func _stormcaller() -> RobotBlueprint:
 	pair(bp, &"battery", Vector3i(1, 1, 0), UP, 1)
 	put(bp, &"battery", Vector3i(0, 1, 0), UP, 1)
 	put(bp, &"shield", Vector3i(0, 1, 1), UP, 2)
+	return bp
+
+
+## Floating sniper: a railgun on the spine, plasma on the front pods for anyone who comes near.
+static func _longshot() -> RobotBlueprint:
+	var bp := _new("Longshot", "3d6f8e", "1b2329", "ffb13d", Vector3i(0, 1, 0))
+	for z: int in [-3, -2, -1, 1, 2]:
+		put(bp, &"block", Vector3i(0, 1, z), UP, 1 if z > 0 else 0)
+	for x: int in [1, 2, 3]:
+		pair(bp, &"block", Vector3i(x, 1, 1))
+	pair(bp, &"block", Vector3i(1, 1, -3))
+	pair(bp, &"lift_fan", Vector3i(3, 0, 1), DOWN, 1)
+	pair(bp, &"hover_pad", Vector3i(1, 0, -3), DOWN, 1)
+	put(bp, &"plow", Vector3i(0, 1, -4), FRONT, 2)
+	put(bp, &"railgun", Vector3i(0, 2, -1), UP, 0)
+	pair(bp, &"plasma", Vector3i(1, 2, -3), UP, 1)
+	put(bp, &"reactor", Vector3i(0, 2, 1), UP, 2)
+	put(bp, &"battery", Vector3i(0, 2, 2), UP, 1)
+	return bp
+
+
+## A spinning bar on the nose and two coils behind it. Everything near it suffers.
+static func _dynamo() -> RobotBlueprint:
+	var bp := _new("Dynamo", "1fa3a3", "20262e", "e9f27a", Vector3i(0, 0, 0))
+	for z: int in [-3, -2, -1, 1, 2]:
+		put(bp, &"block", Vector3i(0, 0, z), UP, 1)
+	pair(bp, &"beam", Vector3i(1, 0, -2))
+	pair(bp, &"beam", Vector3i(1, 0, 1))
+	put(bp, &"plow", Vector3i(0, 0, -4), FRONT, 0)
+	for z: int in [-3, 0, 2]:
+		pair(bp, &"wheel_small", Vector3i(2, 0, z), RIGHT, 1)
+	put(bp, &"blade", Vector3i(0, 1, -3), UP, 2)
+	pair(bp, &"tesla", Vector3i(1, 1, 0), UP, 0)
+	put(bp, &"gyro", Vector3i(0, 1, 0), UP, 1)
+	put(bp, &"reactor", Vector3i(0, 1, 1), UP, 1)
+	put(bp, &"battery", Vector3i(0, 1, 2), UP, 1)
+	pair(bp, &"thruster", Vector3i(1, 0, 3), BACK, 2)
+	return bp
+
+
+## Tracked minelayer behind thick plates. Its mortar reaches those who hide.
+static func _warthog() -> RobotBlueprint:
+	var bp := _new("Warthog", "8a6a45", "2e2a26", "c9d64f", Vector3i(0, 0, 0))
+	pair(bp, &"track", Vector3i(2, 0, 0), RIGHT, 1)
+	put(bp, &"slab", Vector3i(0, 0, -2))
+	put(bp, &"slab", Vector3i(0, 0, 2))
+	pair(bp, &"beam", Vector3i(1, 0, 0))
+	put(bp, &"block", Vector3i(0, 0, -1), UP, 1)
+	put(bp, &"block", Vector3i(0, 0, 1), UP, 1)
+	put(bp, &"plow", Vector3i(0, 0, -3), FRONT, 2)
+	put(bp, &"shotgun", Vector3i(0, 1, -2), UP, 1)
+	pair(bp, &"mine_layer", Vector3i(1, 1, -1))
+	put(bp, &"block", Vector3i(0, 1, 0))
+	put(bp, &"mortar", Vector3i(0, 2, 0), UP, 2)
+	pair(bp, &"battery", Vector3i(1, 1, 1), UP, 1)
+	put(bp, &"battery", Vector3i(0, 1, 1), UP, 1)
+	put(bp, &"repair", Vector3i(0, 1, 2), UP, 2)
 	return bp

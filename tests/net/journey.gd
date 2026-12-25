@@ -8,7 +8,8 @@ extends Node
 ##   bob    finds the game in the list, leaves in the middle of a match and comes back
 ##   carol  is in the builder when the first room closes, and again when a match starts
 ##   relay  the bad line
-## Options after "--": keep=<folder> keeps logs and reports there, stall=<ms> freezes bob while he loads.
+## Options after "--": keep=<folder> keeps logs and reports there, stall=<ms> freezes bob while he loads,
+## arenas=<first>,<second>, robots=<host>,<alice>,<bob>,<carol> by place in Presets.all(), fight=<seconds>.
 ## Started one by one, for real networks and rendered copies: role=, port=, out=, address= (a host
 ## found by its address instead of the list), shots=1.
 
@@ -17,11 +18,12 @@ const Pilot := preload("res://tests/net/pilot.gd")
 const Relay := preload("res://tests/net/relay.gd")
 const Check := preload("res://tests/net/journey_check.gd")
 const ROLES: Array[String] = ["host", "relay", "alice", "bob", "carol"]
-const ROBOTS := {host = 1, alice = 2, bob = 4, carol = 7}
-const TIMEOUT := 110.0
-const FIGHT_TIME := 9.0
 
 var _args: Dictionary[String, String] = {}
+var _arenas := PackedStringArray(["foundry", "neon"])
+var _robots: Dictionary[String, int] = {host = 1, alice = 2, bob = 4, carol = 7}
+var _fight_time := 9.0
+var _timeout := 110.0
 var _role := ""
 var _port := 0
 var _out := ""
@@ -45,9 +47,17 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		_args[arg.get_slice("=", 0)] = arg.get_slice("=", 1)
 	_role = _args.get("role", "")
+	if _args.has("arenas"):
+		_arenas = _args.arenas.split(",")
+	if _args.has("robots"):
+		for i in _robots.size():
+			_robots[_robots.keys()[i]] = int(_args.robots.get_slice(",", i))
+	if _args.has("fight"):
+		_fight_time = float(_args.fight)
+		_timeout += maxf(_fight_time - 9.0, 0.0) * 4.0
 	_port = int(_args.get("port", str(20000 + OS.get_process_id() % 20000)))
 	_out = _args.get("out", "")
-	get_tree().create_timer(TIMEOUT).timeout.connect(_give_up)
+	get_tree().create_timer(_timeout).timeout.connect(_give_up)
 	if _role == "":
 		await _run_all()
 		return
@@ -77,7 +87,7 @@ func _notification(what: int) -> void:
 
 
 func _give_up() -> void:
-	_fail("gave up after %d s" % TIMEOUT)
+	_fail("gave up after %d s" % _timeout)
 	_finish()
 
 
@@ -253,8 +263,9 @@ func _run_host() -> void:
 	await _click("HostLanGame")
 	await _in_room("hosts again on the same port")
 	_flag("room")
-	await _pick_robot(ROBOTS.host)
+	await _pick_robot(_robots.host)
 	_choose(_room()._rounds, 0)
+	_choose(_room()._arena, _arena_index(_arenas[0]))
 	await _click("+  Add bot")
 	await _until(func() -> bool: return Net.players.size() == 5, "three friends and a bot are here")
 	_expect(_room()._action.disabled, "cannot start yet: " + _room()._status.text)
@@ -264,7 +275,7 @@ func _run_host() -> void:
 	await _state(Match.State.FIGHT)
 	_facts.epoch1 = Recorder.game().epoch
 	_facts.arena1 = Recorder.game().arena.id
-	await _seconds(FIGHT_TIME)
+	await _seconds(_fight_time)
 	await _shot("fight1")
 	_call_time()
 	await _state(Match.State.MATCH_END)
@@ -280,7 +291,7 @@ func _run_host() -> void:
 
 	await _in_room("is back in the lobby with everyone")
 	_flag("lobby_again")
-	_choose(_room()._arena, _arena_index(&"neon"))
+	_choose(_room()._arena, _arena_index(_arenas[1]))
 	await _until(func() -> bool: return Net.players.size() == 5, "bob is back")
 	for i in 3:
 		await _click("+  Add bot")
@@ -297,7 +308,7 @@ func _run_host() -> void:
 	connection.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA)
 	connection.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA)
 	var before := Time.get_ticks_msec()
-	await _seconds(FIGHT_TIME)
+	await _seconds(_fight_time)
 	var seconds := (Time.get_ticks_msec() - before) / 1000.0
 	_facts.sent_per_client = connection.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA) / seconds / 3.0
 	_facts.received_per_client = connection.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA) / seconds / 3.0
@@ -344,7 +355,7 @@ func _join_by_address(address: String) -> void:
 func _play_first_match() -> void:
 	await _state(Match.State.COUNTDOWN)
 	await _state(Match.State.FIGHT)
-	await _seconds(FIGHT_TIME * 0.6)
+	await _seconds(_fight_time * 0.6)
 	await _shot("fight1")
 	await _state(Match.State.MATCH_END)
 	await _frames(5)
@@ -356,8 +367,8 @@ func _play_first_match() -> void:
 
 func _play_last_match() -> void:
 	await _state(Match.State.FIGHT, 40.0)
-	_expect(Recorder.game().arena.id == &"neon", "in the other arena")
-	await _seconds(FIGHT_TIME * 0.7)
+	_expect(Recorder.game().arena.id == StringName(_arenas[1]), "in the other arena")
+	await _seconds(_fight_time * 0.7)
 	await _shot("fight3")
 	await _until(func() -> bool: return _screen() != null and _screen().name == "Menu", "lands in the menu when the host quits", 30.0)
 	await _frames(3)
@@ -372,7 +383,7 @@ func _run_alice() -> void:
 	await _flagged("room")
 	await _join_by_address(_args.get("address", "127.0.0.1:%d" % (_port + 9)))
 	await _in_room()
-	await _pick_robot(ROBOTS.alice)
+	await _pick_robot(_robots.alice)
 	await _click("I'M READY")
 	await _play_first_match()
 	await _in_room("returns to the lobby with the host", 40.0)
@@ -385,7 +396,7 @@ func _run_bob() -> void:
 	await _flagged("room")
 	await _join_from_list()
 	await _in_room()
-	await _pick_robot(ROBOTS.bob)
+	await _pick_robot(_robots.bob)
 	if _args.has("stall"):
 		GameEvents.match_state_changed.connect(func(_state: int, _info: Dictionary) -> void:
 			OS.delay_msec(int(_args.stall)), CONNECT_ONE_SHOT)
@@ -430,7 +441,7 @@ func _run_carol() -> void:
 	await _flagged("room")
 	await _join_from_list()
 	await _in_room()
-	await _pick_robot(ROBOTS.carol)
+	await _pick_robot(_robots.carol)
 	await _click("Edit")
 	await _until(func() -> bool: return _screen() != null and _screen().name == "Builder", "is in the builder")
 	await _click("‹ Lobby")
@@ -459,7 +470,7 @@ func _run_relay() -> void:
 	var relay := Relay.new()
 	add_child(relay)
 	_expect(relay.start(_port + 9, _port) == OK, "listens")
-	await _flagged("alice_done", TIMEOUT)
+	await _flagged("alice_done", _timeout)
 	_facts.passed = relay.passed
 	_facts.dropped = relay.dropped
 
@@ -475,11 +486,15 @@ func _run_all() -> void:
 		# user:// must be a folder of its own, not the player's.
 		for variable: String in ["XDG_DATA_HOME", "APPDATA"]:
 			OS.set_environment(variable, data)
-		pids[role] = OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
+		var arguments := PackedStringArray(["--headless", "--path", ProjectSettings.globalize_path("res://"),
 			"--log-file", _out.path_join(role + ".log"),
-			"res://tests/net/journey.tscn", "--", "role=" + role, "port=%d" % _port, "out=" + _out, "stall=" + _args.stall if _args.has("stall") else "-"])
+			"res://tests/net/journey.tscn", "--", "role=" + role, "port=%d" % _port, "out=" + _out, "-"])
+		for option: String in ["stall", "arenas", "robots", "fight"]:
+			if _args.has(option):
+				arguments.append("%s=%s" % [option, _args[option]])
+		pids[role] = OS.create_process(OS.get_executable_path(), arguments)
 	for role: String in ["host", "alice", "bob", "carol", "relay"]:
-		await _until(func() -> bool: return not OS.is_process_running(pids[role]), "%s has quit" % role, TIMEOUT + 5.0)
+		await _until(func() -> bool: return not OS.is_process_running(pids[role]), "%s has quit" % role, _timeout + 5.0)
 		if OS.is_process_running(pids[role]):
 			OS.kill(pids[role])
 		elif OS.get_process_exit_code(pids[role]) != 0:

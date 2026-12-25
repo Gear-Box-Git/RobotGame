@@ -20,7 +20,7 @@ const SPAWNS: Array[Vector2] = [Vector2(-10, 29), Vector2(12, 30), Vector2(29, 1
 	Vector2(-11, -31), Vector2(-26, -8), Vector2(17.5, -5)]
 
 var _noise := FastNoiseLite.new()
-var _heights := PackedFloat32Array()
+var _terrain: ArenaTerrain
 
 
 func spawn_points() -> Array[Transform3D]:
@@ -41,47 +41,12 @@ func bounds() -> AABB:
 
 ## Ground height of the drawn surface.
 func height_at(x: float, z: float) -> float:
-	var fx := clampf(x + GRID, 0.0, GRID * 2 - 0.001)
-	var fz := clampf(z + GRID, 0.0, GRID * 2 - 0.001)
-	var i := int(fx)
-	var k := int(fz)
-	var u := fx - i
-	var v := fz - k
-	var row := GRID * 2 + 1
-	var h00 := _heights[k * row + i]
-	var h11 := _heights[(k + 1) * row + i + 1]
-	var h10 := _heights[k * row + i + 1]
-	var h01 := _heights[(k + 1) * row + i]
-	# Same diagonal as the physics engine uses, or wheels would sink into the drawn ground.
-	if u + v < 1.0:
-		return h00 + (h10 - h00) * u + (h01 - h00) * v
-	return h11 + (h01 - h11) * (1.0 - u) + (h10 - h11) * (1.0 - v)
-
-
-static func _rounded(p: Vector2, center: Vector2, half: Vector2, radius: float) -> float:
-	var q := (p - center).abs() - half + Vector2(radius, radius)
-	return q.max(Vector2.ZERO).length() + minf(maxf(q.x, q.y), 0.0) - radius
-
-
-## Slope from HIGH at `top` down to zero at `foot`.
-static func _slope(p: Vector2, top: Vector2, foot: Vector2, width: float) -> float:
-	var dir := foot - top
-	var t := (p - top).dot(dir) / dir.length_squared()
-	var side := absf((p - top).cross(dir.normalized())) - width * 0.5
-	if t < -0.12 or t > 1.0:
-		return 0.0
-	return HIGH * (1.0 - maxf(t, 0.0)) * (1.0 - smoothstep(0.0, 1.3, side))
+	return _terrain.height_at(x, z)
 
 
 ## Distance from the middle at which the cliffs begin to rise.
 func _cliff_foot(dir: Vector2) -> float:
 	return RADIUS + 5.0 * _noise.get_noise_2d(dir.x * 45.0, dir.y * 45.0)
-
-
-func _fence_point(angle: float) -> Vector3:
-	var dir := Vector2.from_angle(angle)
-	var reach := _cliff_foot(dir) + 2.2
-	return Vector3(dir.x * reach, 0, dir.y * reach)
 
 
 func _raw_height(x: float, z: float) -> float:
@@ -93,13 +58,13 @@ func _raw_height(x: float, z: float) -> float:
 		h *= smoothstep(3.5, 8.0, p.distance_to(at))
 	for at in CHARGES:
 		h *= smoothstep(4.0, 8.0, p.distance_to(at))
-	var shelf := _rounded(p, Vector2(-29, -6), Vector2(15, 14), 4.0) + rough * 0.7 * smoothstep(5.0, 8.0, absf(z - BRIDGE_Z))
-	var mesa := _rounded(p, Vector2(17.5, -2), Vector2(7.5, 9), 4.0) + rough * 0.7 * smoothstep(5.0, 8.0, absf(z - BRIDGE_Z))
+	var shelf := ArenaTerrain.rounded(p, Vector2(-29, -6), Vector2(15, 14), 4.0) + rough * 0.7 * smoothstep(5.0, 8.0, absf(z - BRIDGE_Z))
+	var mesa := ArenaTerrain.rounded(p, Vector2(17.5, -2), Vector2(7.5, 9), 4.0) + rough * 0.7 * smoothstep(5.0, 8.0, absf(z - BRIDGE_Z))
 	h = maxf(h, HIGH * (1.0 - smoothstep(0.0, 1.5, shelf)))
 	h = maxf(h, HIGH * (1.0 - smoothstep(0.0, 1.5, mesa)))
-	h = maxf(h, _slope(p, Vector2(-21, 8), Vector2(-21, 25), 9.0))
-	h = maxf(h, _slope(p, Vector2(-14, -16), Vector2(3, -16), 8.5))
-	h = maxf(h, _slope(p, Vector2(18, 7), Vector2(18, 24), 9.0))
+	h = maxf(h, ArenaTerrain.slope(p, Vector2(-21, 8), Vector2(-21, 25), 9.0, HIGH))
+	h = maxf(h, ArenaTerrain.slope(p, Vector2(-14, -16), Vector2(3, -16), 8.5, HIGH))
+	h = maxf(h, ArenaTerrain.slope(p, Vector2(18, 7), Vector2(18, 24), 9.0, HIGH))
 	var dir := p / maxf(r, 0.001)
 	var out := r - _cliff_foot(dir) - rough * 1.6
 	if out > 0.0:
@@ -131,51 +96,10 @@ func _build() -> void:
 
 
 func _build_terrain(kit: ArenaKit, ground: Material) -> void:
-	var row := GRID * 2 + 1
-	_heights.resize(row * row)
-	for k in row:
-		for i in row:
-			_heights[k * row + i] = _raw_height(i - GRID, k - GRID)
-	var shape := HeightMapShape3D.new()
-	shape.map_width = row
-	shape.map_depth = row
-	shape.map_data = _heights
-	var node := CollisionShape3D.new()
-	node.shape = shape
-	kit.body.add_child(node)
-
-	var out := kit.batch(ground)
-	for k in row:
-		for i in row:
-			var h := _heights[k * row + i]
-			var dx := _heights[k * row + mini(i + 1, row - 1)] - _heights[k * row + maxi(i - 1, 0)]
-			var dz := _heights[mini(k + 1, row - 1) * row + i] - _heights[maxi(k - 1, 0) * row + i]
-			out.verts.append(Vector3(i - GRID, h, k - GRID))
-			out.normals.append(Vector3(-dx, 2.0, -dz).normalized())
-			# Hollows next to higher ground are darker.
-			var around := maxf(absf(dx), absf(dz))
-			var shade := 1.0 - 0.28 * smoothstep(0.4, 4.0, around)
-			out.colors.append(Color(shade, shade, shade))
-			if i < row - 1 and k < row - 1:
-				var a := k * row + i
-				out.indices.append_array([a, a + 1, a + row, a + 1, a + row + 1, a + row])
-	out.tangents.resize(out.verts.size() * 4)
-	out.uvs.resize(out.verts.size())
-	out.uv2s.resize(out.verts.size())
-	for i in out.verts.size():
-		out.tangents[i * 4] = 1.0
-		out.tangents[i * 4 + 3] = 1.0
-
-	# Invisible fence halfway up the first cliff. Robots thrown onto the bench could not get back.
-	const PANELS := 64
-	for i in PANELS:
-		var a := _fence_point(i * TAU / PANELS)
-		var b := _fence_point((i + 1) * TAU / PANELS)
-		var outward := (b - a).cross(Vector3.UP).normalized()
-		if outward.dot(a) < 0.0:
-			outward = -outward
-		kit.solid_box(Transform3D(Basis.looking_at(-outward), (a + b) * 0.5 + outward + Vector3.UP * 22.0),
-			Vector3(a.distance_to(b) + 0.6, 44, 2))
+	_terrain = ArenaTerrain.new(GRID, _raw_height)
+	_terrain.build(kit, ground)
+	# Halfway up the first cliff. Robots thrown onto the bench could not get back.
+	ArenaTerrain.fence(kit, func(dir: Vector2) -> float: return _cliff_foot(dir) + 2.2)
 
 
 func _build_rocks(kit: ArenaKit, stone: Material) -> void:
@@ -301,7 +225,7 @@ func _build_plants(kit: ArenaKit) -> void:
 		var reach := kit.rng.randf_range(43.5, 60)
 		var x := sin(a) * reach
 		var z := cos(a) * reach
-		var flat := absf(height_at(x + 0.7, z) - height_at(x - 0.7, z)) + absf(height_at(x, z + 0.7) - height_at(x, z - 0.7))
+		var flat := _terrain.steepness(x, z)
 		if flat < 0.7:
 			places.append(Transform3D(Basis(Vector3.UP, kit.rng.randf() * TAU).scaled(Vector3.ONE * kit.rng.randf_range(0.7, 1.4)), Vector3(x, height_at(x, z) - 0.1, z)))
 	var skin := Color(0.20, 0.34, 0.15)
@@ -316,7 +240,7 @@ func _build_plants(kit: ArenaKit) -> void:
 	while brush.size() < 150:
 		var x := kit.rng.randf_range(-60, 60)
 		var z := kit.rng.randf_range(-60, 60)
-		var steep := absf(height_at(x + 0.7, z) - height_at(x - 0.7, z)) + absf(height_at(x, z + 0.7) - height_at(x, z - 0.7))
+		var steep := _terrain.steepness(x, z)
 		if steep < 0.8:
 			brush.append(Transform3D(Basis(Vector3.UP, kit.rng.randf() * TAU).scaled(Vector3.ONE * kit.rng.randf_range(0.5, 1.2)), Vector3(x, height_at(x, z), z)))
 	var straw := Color(0.55, 0.46, 0.22)

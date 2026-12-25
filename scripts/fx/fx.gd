@@ -8,6 +8,7 @@ const MAX_FLIGHTS := 48
 const MAX_STREAMS := 8
 const MAX_THRUSTERS := 24
 const SIGHT := 140.0
+const PLASMA := Color(0.9, 0.55, 1.8, 0.95)
 const LASER := Color(1.0, 0.13, 0.3)
 const SHIELD := Color(0.25, 0.65, 1.0)
 const REPAIR := Color(0.3, 1.0, 0.45)
@@ -404,6 +405,9 @@ func _update_flights(delta: float) -> void:
 			if velocity is Vector3:
 				flight.velocity = velocity
 			flight.position = pos
+			if body.get(&"landed"):
+				_end_flight_keep_node(id) # A mine lying in wait has no trail.
+				continue
 		else:
 			flight.velocity.y -= flight.gravity * delta
 			flight.position += flight.velocity * delta
@@ -417,6 +421,9 @@ func _update_flights(delta: float) -> void:
 		if flight.fx == &"rocket":
 			_beams.add_beam(flight.position - heading * 1.7, flight.position - heading * 0.1, 0.17, Color(1.6, 0.7, 0.2, 1.0), 0.0, 1.0)
 			_glow(flight.position - heading * 0.3, _rng.randf_range(0.42, 0.62), Color(1.5, 0.75, 0.25, 0.9), 0.0)
+		elif flight.fx == &"plasma":
+			_beams.add_beam(flight.position - heading * minf(1.3, flight.age * 40.0), flight.position, 0.16, PLASMA, 0.0, 1.0)
+			_glow(flight.position, 0.5, PLASMA, 0.0)
 		else:
 			_beams.add_beam(flight.position - heading * minf(3.2, flight.age * 55.0), flight.position, 0.12, Color(1.6, 0.95, 0.35, 0.95), 0.0, 1.0)
 			_glow(flight.position, 0.42, Color(1.5, 1.0, 0.45, 0.9), 0.0)
@@ -560,6 +567,22 @@ func _on_shot(robot_id: int, part_index: int, fx: StringName, from: Vector3, to:
 		&"flame":
 			_flame(robot_id, part_index, muzzle, from, aim)
 			return
+		&"arc":
+			_arc(from, to)
+			if first:
+				_glow(from, 0.8, Color(0.6, 0.85, 1.8, 1.0), 0.12, 1.0)
+				_light(from, Color(0.55, 0.75, 1.0), 3.0, 7.0, 0.14)
+			return
+		&"rail":
+			_beams.add_beam(from, to, 0.2, Color(0.5, 1.1, 1.7, 1.0), 0.16)
+			_beams.add_beam(from, to, 0.07, Color(1.6, 1.8, 2.0, 1.0), 0.45)
+			_glow(from + aim * 0.2, 1.5, Color(0.7, 1.2, 1.8, 1.0), 0.12, 1.0)
+			_glow(to, 1.3, Color(0.7, 1.2, 1.8, 1.0), 0.2, 0.6)
+			_light(from + aim * 0.5, Color(0.5, 0.8, 1.0), 6.0, 10.0, 0.16)
+			_particles.burst(FxEmitters.SPARK_BIG, to, -aim, 1.0, Color(0.6, 0.9, 1.4), 1.0)
+			add_shake(from, 0.14, 14.0)
+			_scorch_line(from, to, aim, 0.3)
+			return
 		&"laser":
 			_beams.add_beam(from, to, 0.13, Color(LASER, 1.0) * 1.6, 0.2)
 			_glow(from, 0.5, Color(LASER * 1.6, 1.0), 0.09, 0.6)
@@ -582,6 +605,20 @@ func _on_shot(robot_id: int, part_index: int, fx: StringName, from: Vector3, to:
 			_tracer(from, to, aim, 0.075, Color(1.6, 1.05, 0.4, 1.0), 190.0, 5.0)
 	if _spaced([robot_id, part_index, &"dust"], 0.07):
 		_scorch_line(from, to, aim, 0.13)
+
+
+## A crooked spark from one point to another.
+func _arc(from: Vector3, to: Vector3) -> void:
+	var steps := clampi(int(from.distance_to(to) / 0.6), 2, 9)
+	var last := from
+	for i in range(1, steps + 1):
+		var next := from.lerp(to, float(i) / steps)
+		if i < steps:
+			next += Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.22
+		_beams.add_beam(last, next, 0.1, Color(0.6, 0.95, 1.9, 1.0), 0.13)
+		last = next
+	_glow(to, 0.6, Color(0.6, 0.85, 1.8, 1.0), 0.12, 0.8)
+	_particles.burst(FxEmitters.SPARK, to, Vector3.UP, 0.6, Color(0.6, 0.8, 1.6), 0.6)
 
 
 ## A bright streak that flies from the muzzle and stops at the target.
@@ -645,6 +682,11 @@ func _on_projectile_spawned(proj_id: int, _owner_id: int, fx: StringName, pos: V
 		_particles.burst(FxEmitters.STEAM, pos, -aim, 0.8, Color(0.75, 0.72, 0.7), 0.6)
 		_glow(pos, 0.9, Color(1.6, 0.8, 0.3, 1.0), 0.1, 0.7)
 		_light(pos, Color(1.0, 0.65, 0.3), 3.0, 7.0, 0.14)
+	elif fx == &"plasma":
+		_glow(pos + aim * 0.2, 0.9, PLASMA, 0.08, 1.0)
+		_light(pos + aim * 0.3, Color(0.7, 0.5, 1.0), 2.0, 6.0, 0.08)
+	elif fx == &"mine":
+		_particles.burst(FxEmitters.STEAM, pos, aim, 0.6, Color(0.75, 0.72, 0.7), 0.5)
 	else:
 		_glow(pos + aim * 0.3, 1.9, Color(1.8, 1.1, 0.4, 1.0), 0.09, 1.0)
 		_glow(pos + aim * 0.6, 1.3, Color(1.7, 0.7, 0.2, 0.9), 0.14)
@@ -823,6 +865,9 @@ func _on_arena_event(event_name: StringName, pos: Vector3) -> void:
 	elif text.contains("fire") or text.contains("flame") or text.contains("lava") or text.contains("burn"):
 		_particles.burst(FxEmitters.FIRE, pos, Vector3.UP, 0.9, Color.WHITE, 0.8)
 		_particles.burst(FxEmitters.SPARK_BIG, pos, Vector3.UP, 0.7, Color.WHITE, 0.7)
+	elif text.begins_with("ice_break"):
+		_particles.burst(FxEmitters.STEAM, pos, Vector3.UP, 1.8, Color.WHITE, 1.2)
+		add_shake(pos, 0.12, 14.0)
 	elif text.contains("steam") or text.contains("vent") or text.contains("launch") or text.contains("jump"):
 		_particles.burst(FxEmitters.STEAM, pos, Vector3.UP, 1.5, Color.WHITE, 1.4)
 	elif text.contains("heal") or text.contains("repair") or text.contains("pickup"):

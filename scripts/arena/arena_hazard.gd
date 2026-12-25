@@ -42,6 +42,11 @@ func danger(_pos: Vector3, _clock: float) -> float:
 	return 0.0
 
 
+## Direction to drive in to get away, for hazards too large to see the end of. Zero if unknown.
+func way_out(_pos: Vector3, _clock: float) -> Vector3:
+	return Vector3.ZERO
+
+
 ## Where the event sounds come from.
 func event_position() -> Vector3:
 	return global_position

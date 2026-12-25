@@ -42,7 +42,15 @@ the event on clients, and effects, sound and HUD only listen.
 `Robot` calls `WeaponSystem.visual_tick` every frame on every machine.
 
 Projectiles are simulated on the server. Clients fly a visual copy from `projectile_spawned` until
-`projectile_ended`.
+`projectile_ended`. A mine is a projectile that sticks where it lands: every machine lets its own copy
+land, the server decides when it goes off.
+
+## Arenas
+
+Seven arenas are listed in `Arena.ARENAS`. To add one, extend `Arena`, build it with `ArenaKit` (and `ArenaTerrain`
+for hilly ground) and add its line to that list; the lobby, tests and soak tool pick it up. Give it ramps in
+`tools/soak/drive.gd` too. A hazard's pose and stage depend only on the clock, so nothing about it is sent over the
+network. `danger()` tells bots where not to be, and `way_out()` leads them away from hazards too large to see the end of.
 
 ## Tests
 

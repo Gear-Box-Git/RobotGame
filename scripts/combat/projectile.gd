@@ -13,6 +13,9 @@ const LOCK_ANGLE := deg_to_rad(28.0)
 const LOSE_ANGLE := deg_to_rad(75.0)
 const LOCK_RANGE := 70.0
 
+## Between looks of a mine for visitors, seconds.
+const SENSE_STEP := 0.1
+
 ## Every projectile in flight on this machine.
 static var active: Dictionary[int, Projectile] = {}
 static var _next_id := 1
@@ -32,6 +35,14 @@ var damage := 0.0
 var blast_radius := 1.0
 var impulse := 0.0
 
+## Mines only, see PartCatalog. `landed` is true while one lies in wait.
+var sense := 0.0
+var arming := 0.0
+var lasts := 0.0
+var limit := 0
+var landed := false
+var launcher := -1
+
 var _target: Robot
 var _age := 0.0
 var _done := false
@@ -40,10 +51,13 @@ var _query: PhysicsRayQueryParameters3D
 
 ## Server only: creates, registers and announces a projectile. `from` is the inner end of
 ## the barrel, so that something touching the muzzle is hit instead of skipped.
-static func launch(shooter: Robot, stats: Dictionary, from: Vector3, muzzle: Vector3, vel: Vector3) -> Projectile:
+static func launch(shooter: Robot, stats: Dictionary, from: Vector3, muzzle: Vector3, vel: Vector3, part := -1) -> Projectile:
 	var shell := _create(shooter, stats, _next_id, vel)
 	_next_id += 1
 	shell.simulate = true
+	shell.launcher = part
+	if shell.sense > 0.0:
+		shell._make_room()
 	shell._enter(shooter, muzzle)
 	GameEvents.projectile_spawned.emit(shell.proj_id, shell.owner_id, shell.fx, muzzle, vel)
 	shell._sweep(from, muzzle)
@@ -82,8 +96,22 @@ static func _create(shooter: Robot, stats: Dictionary, id: int, vel: Vector3) ->
 	shell.damage = stats.damage
 	shell.blast_radius = stats.radius
 	shell.impulse = stats.get("impulse", 0.0)
+	shell.sense = stats.get("sense", 0.0)
+	shell.arming = stats.get("arming", 0.0)
+	shell.lasts = stats.get("lasts", 0.0)
+	shell.limit = stats.get("limit", 0)
 	shell.add_child(_model(shell.fx))
 	return shell
+
+
+## Seconds a shell needs to cover a flat distance.
+static func flight_time(stats: Dictionary, distance: float) -> float:
+	var speed: float = stats.speed
+	if not stats.get("lob", false):
+		return distance / speed
+	var gravity: float = stats.gravity
+	var angle := (PI - asin(clampf(gravity * distance / (speed * speed), 0.0, 1.0))) * 0.5
+	return 2.0 * speed * sin(angle) / gravity
 
 
 func _enter(shooter: Robot, pos: Vector3) -> void:
@@ -109,6 +137,9 @@ func _physics_process(delta: float) -> void:
 	if _done:
 		return
 	_age += delta
+	if landed:
+		_wait_for_visitors()
+		return
 	if homing > 0.0:
 		_steer(delta)
 	var from := global_position
@@ -134,13 +165,16 @@ func _sweep(from: Vector3, to: Vector3) -> bool:
 	var normal: Vector3 = hit.normal
 	if normal.is_zero_approx():
 		normal = -velocity.normalized()
+	var target := hit.collider as Robot
+	if sense > 0.0 and target == null:
+		_land(hit.position, normal)
+		return true
 	if not simulate:
 		# Wait at the wall for the server's word; it normally arrives within a few frames.
 		global_position = hit.position
 		set_physics_process(false)
 		get_tree().create_timer(0.5).timeout.connect(queue_free)
 		return true
-	var target := hit.collider as Robot
 	if target and target.alive and not WeaponSystem.same_side(owner_id, owner_team, target):
 		var index := target.part_from_shape(hit.shape)
 		if index >= 0:
@@ -149,11 +183,52 @@ func _sweep(from: Vector3, to: Vector3) -> bool:
 	return true
 
 
+func _land(pos: Vector3, normal: Vector3) -> void:
+	landed = true
+	velocity = Vector3.ZERO
+	_age = 0.0
+	# A mine flies and lies with its top forward, so it now looks away from the ground.
+	global_transform = Transform3D(Basis.looking_at(normal, Vector3.RIGHT if absf(normal.x) < 0.9 else Vector3.UP), pos + normal * 0.06)
+	reset_physics_interpolation()
+
+
+func _wait_for_visitors() -> void:
+	if not simulate:
+		if _age > lasts + 2.0:
+			_on_ended(proj_id, global_position, Vector3.ZERO) # The server's word got lost.
+		return
+	if _age < arming or fmod(_age, SENSE_STEP) >= get_physics_process_delta_time():
+		return
+	var up := -global_basis.z
+	if _age > lasts:
+		_explode(global_position, up)
+		return
+	for system in WeaponSystem.active:
+		var visitor := system.robot
+		if visitor.simulate and visitor.alive and visitor.get_world_3d() == get_world_3d() \
+				and not WeaponSystem.same_side(owner_id, owner_team, visitor) and system.is_near(global_position, sense):
+			_explode(global_position, up)
+			return
+
+
+## The oldest mine of the same launcher goes off when there would be too many.
+func _make_room() -> void:
+	var mine: Projectile = null
+	var count := 0
+	for other: Projectile in active.values():
+		if other.sense > 0.0 and other.owner_id == owner_id and other.launcher == launcher and not other._done:
+			count += 1
+			if mine == null or other.proj_id < mine.proj_id:
+				mine = other
+	if count >= limit and mine != null:
+		mine._explode(mine.global_position, -mine.global_basis.z)
+
+
 func _explode(pos: Vector3, normal: Vector3) -> void:
 	_done = true
 	global_position = pos
 	# Blast from just outside the surface, or the surface itself would shadow everything.
-	WeaponSystem.blast(get_world_3d(), pos + normal * 0.1, blast_radius, damage * (1.0 - DIRECT_SHARE),
+	WeaponSystem.blast(get_world_3d(), pos + normal * 0.1, blast_radius, damage * (1.0 if landed else 1.0 - DIRECT_SHARE),
 		impulse, owner_id, owner_team)
 	GameEvents.projectile_ended.emit(proj_id, pos, normal)
 	GameEvents.explosion.emit(pos, blast_radius, fx)
@@ -206,7 +281,20 @@ func _facing() -> Basis:
 
 static func _model(kind: StringName) -> Node3D:
 	var root := Node3D.new()
-	if kind == &"rocket":
+	if kind == &"plasma":
+		_piece(root, _cylinder(0.07, 0.07, 0.3), Color("9a6bff"), Vector3.ZERO, 6.0)
+		_piece(root, _cylinder(0.0, 0.07, 0.12), Color("e0d0ff"), Vector3(0, 0, -0.21), 6.0)
+	elif kind == &"mortar":
+		_piece(root, _cylinder(0.15, 0.15, 0.2), Color("3d4238"), Vector3.ZERO)
+		_piece(root, _cylinder(0.05, 0.15, 0.14), Color("5b6350"), Vector3(0, 0, -0.17))
+		_piece(root, _cylinder(0.155, 0.155, 0.04), Color("f2b632"), Vector3(0, 0, -0.02))
+		_piece(root, _cylinder(0.15, 0.06, 0.12), Color("2b2f36"), Vector3(0, 0, 0.16))
+		_piece(root, _cylinder(0.05, 0.05, 0.04), Color("ff8a3a"), Vector3(0, 0, 0.24), 4.0)
+	elif kind == &"mine":
+		_piece(root, _cylinder(0.17, 0.24, 0.1), Color("3a3f47"), Vector3.ZERO)
+		_piece(root, _cylinder(0.245, 0.245, 0.03), Color("f2b632"), Vector3(0, 0, 0.03))
+		_piece(root, _cylinder(0.05, 0.07, 0.06), Color("ff1808"), Vector3(0, 0, -0.07), 1.5)
+	elif kind == &"rocket":
 		_piece(root, _cylinder(0.075, 0.075, 0.42), Color("d8dade"), Vector3.ZERO)
 		_piece(root, _cylinder(0.0, 0.075, 0.18), Color("d9472b"), Vector3(0, 0, -0.3))
 		_piece(root, _cylinder(0.078, 0.078, 0.05), Color("f2b632"), Vector3(0, 0, -0.12))

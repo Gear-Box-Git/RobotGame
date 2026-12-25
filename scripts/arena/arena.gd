@@ -15,6 +15,12 @@ const ARENAS: Array[Dictionary] = [
 		script = "res://scripts/arena/quarry.gd"},
 	{id = &"neon", name = "Neon Circuit", description = "Boost pads, jump ramps and charge pads under the city lights.",
 		script = "res://scripts/arena/neon.gd"},
+	{id = &"caldera", name = "Caldera", description = "A volcano crater. When the cracks glow, get to high ground before the lava rises.",
+		script = "res://scripts/arena/caldera.gd"},
+	{id = &"thin_ice", name = "Thin Ice", description = "A frozen lake that breaks up under you. Leave a slab when its cracks turn red.",
+		script = "res://scripts/arena/thin_ice.gd"},
+	{id = &"scrapyard", name = "Scrapyard", description = "Conveyor belts feed a shredder, and the crane magnet picks up whoever stands below it.",
+		script = "res://scripts/arena/scrapyard.gd"},
 ]
 
 ## Seconds since the round began. Match advances it on every machine.
@@ -73,6 +79,15 @@ func danger_at(pos: Vector3, with_hazards := true) -> float:
 	return clampf(worst, 0.0, 1.0)
 
 
+## Direction that leads out of danger at `pos`, or zero when looking around is good enough.
+func way_out(pos: Vector3) -> Vector3:
+	for hazard in hazards:
+		var way := hazard.way_out(pos, clock)
+		if way != Vector3.ZERO:
+			return way
+	return Vector3.ZERO
+
+
 ## Moves every hazard to where it belongs at `clock`. Runs each physics tick by itself.
 func sync_to_clock() -> void:
 	for hazard in hazards:
@@ -91,6 +106,71 @@ func add_hazard(hazard: ArenaHazard) -> void:
 	hazard.arena = self
 	hazards.append(hazard)
 	add_child(hazard)
+
+
+## Painted disc whose light column refills energy for `burn` seconds of every `cycle`.
+## `mirrored` is for arenas whose floor shows reflections.
+func add_charge_pad(kit: ArenaKit, plate: Material, plate_color: Color, at: Vector3, radius: float, color: Color,
+		start: float, cycle: float, burn: float, mirrored := false) -> ChargePad:
+	var lamp := kit.shadowless(ArenaKit.glow(1.25)) as ShaderMaterial
+	if mirrored:
+		kit.mirrored(lamp)
+	kit.arc(plate, at + Vector3.UP * 0.02, 0.0, radius, 0, TAU, plate_color, 28)
+	kit.arc(lamp, at + Vector3.UP * 0.04, radius - 0.2, radius, 0, TAU, color, 32)
+	kit.arc(lamp, at + Vector3.UP * 0.04, radius * 0.5, radius * 0.56, 0, TAU, color, 24)
+	# Lightning bolt.
+	var bolt := func(x: float, z: float) -> Vector3: return at + Vector3(x, 0.04, z) * Vector3(radius * 0.4, 1, radius * 0.4)
+	kit.quad(lamp, bolt.call(-0.55, 0.15), bolt.call(0.05, 0.15), bolt.call(0.45, -1.0), bolt.call(-0.05, -1.0), color)
+	kit.quad(lamp, bolt.call(-0.35, 1.0), bolt.call(0.6, -0.2), bolt.call(0.0, -0.2), bolt.call(-0.35, 1.0), color)
+	var pad := ChargePad.create(at, radius, start, cycle)
+	pad.burn = burn
+	pad.lamp = lamp
+	pad.column = ArenaKit.model(func(sub: ArenaKit) -> void:
+		var shine := sub.shadowless(ArenaKit.beam(color, 0.55, 0.5, 2.0))
+		sub.light_shaft(Vector3(0, 0.05, 0), Vector3.UP, 4.0, radius * 0.95, shine, 1.0))
+	pad.add_child(pad.column)
+	add_hazard(pad)
+	return pad
+
+
+## Small specks drifting through the air: snow, ash, embers. `extents` is half the box they start in.
+func add_motes(node_name: String, amount: int, extents: Vector3, center: Vector3, drift: Vector3, size: Vector2,
+		color: Color, lifetime: float) -> void:
+	var motes := GPUParticles3D.new()
+	motes.name = node_name
+	motes.amount = amount
+	motes.lifetime = lifetime
+	motes.preprocess = lifetime
+	motes.position = center
+	motes.visibility_aabb = AABB(-extents, extents * 2.0).grow(drift.length() * lifetime)
+	var motion := ParticleProcessMaterial.new()
+	motion.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	motion.emission_box_extents = extents
+	motion.direction = drift.normalized()
+	motion.spread = 25.0
+	motion.gravity = Vector3.ZERO
+	motion.initial_velocity_min = drift.length() * 0.6
+	motion.initial_velocity_max = drift.length() * 1.4
+	motion.scale_min = size.x
+	motion.scale_max = size.y
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
+	fade.offsets = PackedFloat32Array([0.0, 0.15, 0.8, 1.0])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	motion.color_ramp = ramp
+	motes.process_material = motion
+	var look := StandardMaterial3D.new()
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	look.billboard_keep_scale = true
+	look.vertex_color_use_as_albedo = true
+	look.albedo_color = color
+	var quad := QuadMesh.new()
+	quad.material = look
+	motes.draw_pass_1 = quad
+	add_child(motes)
 
 
 func _physics_process(delta: float) -> void:
@@ -133,7 +213,7 @@ func add_environment(env: Environment) -> void:
 	add_child(node)
 
 
-## Everything the four moods have in common.
+## What the moods of all arenas have in common.
 static func base_environment(exposure := 1.0) -> Environment:
 	var env := Environment.new()
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
