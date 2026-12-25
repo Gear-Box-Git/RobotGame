@@ -134,6 +134,12 @@ func start() -> void:
 	GameEvents.weapon_action.connect(_on_weapon_action)
 	GameEvents.parts_destroyed.connect(_on_parts_destroyed)
 	GameEvents.arena_event.connect(_on_arena_event)
+	Settings.changed.connect(_apply_quality)
+	_apply_quality()
+
+
+func _apply_quality() -> void:
+	_particles.set_share(Quality.get_value("particles"))
 
 
 func _batch(shape: Mesh, code: String, count: int, hold := 0.0) -> FxBatch:
@@ -259,7 +265,7 @@ func _ring(pos: Vector3, normal: Vector3, radius: float, color: Color, life: flo
 
 func _light(pos: Vector3, color: Color, energy: float, reach: float, life: float) -> void:
 	var weakest := _flashes[0]
-	for flash in _flashes:
+	for flash: Flash in _flashes.slice(0, Quality.get_value("lights")):
 		if flash.energy * (1.0 - flash.age / maxf(flash.life, 0.001)) < weakest.energy * (1.0 - weakest.age / maxf(weakest.life, 0.001)):
 			weakest = flash
 	if weakest.age < weakest.life and weakest.energy * (1.0 - weakest.age / weakest.life) > energy:

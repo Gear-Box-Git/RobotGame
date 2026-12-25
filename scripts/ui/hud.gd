@@ -14,6 +14,7 @@ var _pause: HudPause
 var _results: HudResults
 var _scoreboard: HudScoreboard
 var _banner: HudBanner
+var _controls: HudControls
 var _live: Array[HudWidget] = []
 var _state := -1
 var _info: Dictionary = {}
@@ -35,8 +36,9 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_controls = HudControls.new()
 	for widget: HudWidget in [HudTags.new(), HudReticle.new(), HudVitals.new(), HudWeapons.new(),
-			HudTop.new(), HudFeed.new(), HudHints.new()]:
+			HudTop.new(), HudFeed.new(), HudHints.new(), _controls]:
 		_live.append(widget)
 		_mount(widget)
 	_banner = HudBanner.new()
@@ -84,6 +86,9 @@ func _input(event: InputEvent) -> void:
 			_pause.back()
 		else:
 			open_menu()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"help") and is_in_play() and not is_menu_open():
+		_controls.toggle()
 		get_viewport().set_input_as_handled()
 	elif event.is_action(&"scoreboard") and not is_menu_open() and _state != Match.State.MATCH_END:
 		# Tab would otherwise move keyboard focus.
@@ -148,6 +153,14 @@ func request_leave() -> void:
 		else:
 			Net.leave()
 			App.goto(&"menu")
+
+
+## Where leaving takes this player: "garage" after a test drive, "lobby", or "" for a client,
+## who leaves the session and has no place of their own to return to.
+func way_out() -> String:
+	if not is_host():
+		return ""
+	return "garage" if App.after_match == &"builder" and is_offline() else "lobby"
 
 
 # What the widgets read.

@@ -155,7 +155,7 @@ func _show_state() -> void:
 	elif model.saved_name != "":
 		ui.show_state("Saved", UiTheme.GOOD)
 	else:
-		ui.show_state("Preset, read-only" if _from_preset else "New", UiTheme.MUTED)
+		ui.show_state("Preset. Saves a copy" if _from_preset else "New", UiTheme.MUTED)
 
 
 func _show_tool() -> void:
@@ -491,7 +491,12 @@ func _on_command(what: StringName) -> void:
 		&"view_reset":
 			_look(START_VIEW.x, START_VIEW.y)
 		&"new":
-			_guard(func() -> void: _open(RobotBlueprint.create_default()))
+			_guard(func() -> void:
+				var blank := RobotBlueprint.create_default()
+				blank.name = BuilderModel.unique_name(blank.name)
+				_open(blank)
+				# There is nothing to move yet, so start with a part in the hand.
+				choose_part(&"block"))
 		&"load":
 			_show_list()
 		&"save":

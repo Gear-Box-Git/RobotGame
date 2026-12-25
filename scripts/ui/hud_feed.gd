@@ -42,6 +42,9 @@ func _on_robot_destroyed(robot_id: int, killer_id: int, _pos: Vector3) -> void:
 
 
 func _draw() -> void:
+	# The result banner covers this corner.
+	if hud.state() == Match.State.ROUND_END:
+		return
 	var y := EDGE
 	for line in lines:
 		var fade := clampf((LIFE - line.age) / 0.6, 0.0, 1.0)

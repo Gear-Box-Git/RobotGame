@@ -200,6 +200,39 @@ func test_pause_menu_stops_solo_and_releases_the_mouse() -> void:
 	check(not get_tree().paused, "never left paused")
 
 
+func test_leaving_names_the_place_it_goes_to() -> void:
+	_start_hud()
+	await _state(Match.State.MATCH_END)
+	check_eq(_hud._results.leave.text, "Back to the lobby")
+	App.after_match = &"builder"
+	_hud._results.focus_first()
+	check_eq(_hud._results.leave.text, "Back to the garage")
+	_hud.open_menu()
+	check_eq(_hud._pause.leave.text, "BACK TO THE GARAGE")
+	_hud.close_menu()
+	App.after_match = &""
+	_stop_hud()
+
+
+func test_controls_card_shows_once_and_help_toggles_it() -> void:
+	var kept: bool = Settings.value("controls_seen")
+	Settings.put("controls_seen", false)
+	_start_hud()
+	_game.local_robot = _robot(1)
+	await _state(Match.State.FIGHT)
+	check(_hud._controls.is_open(), "first match")
+	_hud._controls.toggle()
+	check(not _hud._controls.is_open() and Settings.value("controls_seen"), "hidden for good")
+	_hud._controls.toggle()
+	check(_hud._controls.is_open(), "the key brings it back")
+	Settings.put("controls_seen", false)
+	_hud._controls._choice = null
+	_hud._controls._process(HudControls.READ_TIME + 1.0)
+	check(not _hud._controls.is_open(), "goes by itself")
+	Settings.put("controls_seen", kept)
+	_stop_hud()
+
+
 func test_only_the_host_may_ask_for_a_rematch() -> void:
 	_start_hud()
 	await _state(Match.State.MATCH_END)

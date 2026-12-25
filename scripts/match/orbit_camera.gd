@@ -12,6 +12,10 @@ const PROBE_RADIUS := 0.25
 const BASE_FOV := 70.0
 const AIM_RANGE := 300.0
 const SHAKE_DECAY := 1.6
+## With a wall right behind the robot the camera looks over it from above instead of
+## being pushed into it. Extra height, on top of the robot's own size.
+const LIFT := 0.35
+const SQUEEZED_FOV := 14.0
 
 var target: Robot
 var yaw := 0.0
@@ -25,6 +29,9 @@ var _pivot := Vector3(0, 2, 0)
 var _pivot_speed := 0.0
 var _smooth_zoom := 7.0
 var _distance := 7.0
+## How far a wall has pushed the camera in: 0 not at all, 1 onto the robot.
+var _squeeze := 0.0
+var _size := 1.0
 var _noise_time := 0.0
 var _noise := FastNoiseLite.new()
 var _probe := SphereShape3D.new()
@@ -46,11 +53,13 @@ func attach(robot: Robot, keep_view := false) -> void:
 	target = robot
 	if robot == null:
 		return
+	_size = _extent(robot)
 	if not keep_view:
+		_squeeze = 0.0
 		var forward := -robot.global_basis.z
 		yaw = atan2(-forward.x, -forward.z)
 		pitch = START_PITCH
-		zoom = 4.4 + _extent(robot) * 1.1
+		zoom = 4.4 + _size * 1.1
 		_smooth_zoom = zoom
 		_distance = zoom
 		_pivot = _pivot_goal()
@@ -93,15 +102,22 @@ func update(delta: float) -> void:
 	_smooth_zoom = lerpf(_smooth_zoom, zoom, 1.0 - exp(-12.0 * delta))
 
 	var turn := Basis.from_euler(Vector3(pitch, yaw, 0.0))
-	var free := _free_distance(turn.z, _smooth_zoom)
+	var room := _free_distance(_pivot, turn.z, _smooth_zoom)
+	var wanted := smoothstep(0.35, 0.85, 1.0 - room / _smooth_zoom)
+	_squeeze = lerpf(_squeeze, wanted, 1.0 - exp(-(9.0 if wanted > _squeeze else 4.0) * delta))
+	var lift := (LIFT + _size * 0.35) * _squeeze
+	if lift > 0.01:
+		lift = _free_distance(_pivot, Vector3.UP, lift)
+	var eye := _pivot + Vector3.UP * lift
+	var free := maxf(_free_distance(eye, turn.z, _smooth_zoom), 0.4)
 	# In at once when something blocks the view, back out gently.
 	_distance = free if free < _distance else lerpf(_distance, free, 1.0 - exp(-5.0 * delta))
-	_steady = Transform3D(turn, _pivot + turn.z * _distance)
+	_steady = Transform3D(turn, eye + turn.z * _distance)
 
 	if delta > 0.0:
 		var speed := minf(old_pivot.distance_to(_pivot) / delta, 40.0)
 		_pivot_speed = lerpf(_pivot_speed, speed, 1.0 - exp(-3.0 * delta))
-	fov = BASE_FOV + clampf(_pivot_speed - 8.0, 0.0, 16.0) * 0.6
+	fov = BASE_FOV + maxf(clampf(_pivot_speed - 8.0, 0.0, 16.0) * 0.6, SQUEEZED_FOV * _squeeze)
 	global_transform = _steady * _shake(delta)
 
 
@@ -113,15 +129,15 @@ func _pivot_goal() -> Vector3:
 	return target.get_global_transform_interpolated() * core + Vector3.UP * (0.9 + _smooth_zoom * 0.1)
 
 
-## How far back the camera can go before it touches the world.
-func _free_distance(direction: Vector3, wanted: float) -> float:
+## How far the camera can go from a point before it touches the world.
+func _free_distance(from: Vector3, direction: Vector3, wanted: float) -> float:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _probe
-	query.transform = Transform3D(Basis.IDENTITY, _pivot)
+	query.transform = Transform3D(Basis.IDENTITY, from)
 	query.motion = direction * wanted
 	query.collision_mask = Layers.WORLD
 	var travel := get_world_3d().direct_space_state.cast_motion(query)
-	return maxf(wanted * travel[0], 0.6)
+	return wanted * travel[0]
 
 
 func _shake(delta: float) -> Transform3D:

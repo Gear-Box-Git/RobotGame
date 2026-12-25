@@ -14,6 +14,11 @@ const DEFAULTS := {
 	"invert_y": false,
 	"fullscreen": false,
 	"shadows": true,
+	## A level of Quality.
+	"graphics": 1,
+	"show_fps": false,
+	## The controls were shown in a match and need no more introduction.
+	"controls_seen": false,
 	"last_ip": "",
 }
 ## action -> list of keycodes (int) or "mouse:<button>".
@@ -27,6 +32,7 @@ const BINDINGS := {
 	&"boost": [KEY_SHIFT],
 	&"self_right": [KEY_R],
 	&"scoreboard": [KEY_TAB],
+	&"help": [KEY_H],
 	&"pause": [KEY_ESCAPE],
 }
 
