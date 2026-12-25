@@ -268,6 +268,10 @@ func fighter_ids() -> Array[int]:
 	return out
 
 
+func is_fighter(id: int) -> bool:
+	return Net.players.has(id) or (has_game() and (game.robots.has(id) or game.scores.has(id)))
+
+
 ## Best first.
 func ranking() -> Array[int]:
 	var ids := fighter_ids()

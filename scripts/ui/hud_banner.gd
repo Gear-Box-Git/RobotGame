@@ -3,6 +3,10 @@ extends HudWidget
 ## Countdown numbers, FIGHT, and the round and match results.
 
 const FIGHT_TIME := 1.1
+const OPEN_TIME := 0.25
+## Within each second of the countdown.
+const COUNT_POP := 0.2
+const COUNT_FADE := 0.75
 
 ## Seconds since the state began.
 var age := 0.0
@@ -48,14 +52,34 @@ func _round() -> int:
 	return maxi(hud.game.round_number, 1) if hud.has_game() else 1
 
 
-func _process(delta: float) -> void:
-	super(delta)
+func _advance(delta: float) -> void:
 	if not get_tree().paused:
 		age += delta
 
 
-func _draw() -> void:
+func _refresh() -> void:
 	if not hud.has_game():
+		redraw_for([])
+		return
+	match _state:
+		Match.State.LOADING:
+			redraw_for([_state])
+		Match.State.COUNTDOWN:
+			var left := hud.game.time_left
+			var since := float(ceili(left)) - left
+			# The number stands still between popping up and fading out.
+			redraw_for([_state, _round(), Net.config.get("rounds", 1), ceili(left),
+				since if since < COUNT_POP or since > COUNT_FADE else COUNT_POP])
+		Match.State.FIGHT:
+			redraw_for([_state, age] if age < FIGHT_TIME else [])
+		Match.State.ROUND_END, Match.State.MATCH_END:
+			redraw_for([_state, minf(age, OPEN_TIME), _title, _subtitle, _color])
+		_:
+			redraw_for([])
+
+
+func _draw() -> void:
+	if look.is_empty():
 		return
 	match _state:
 		Match.State.LOADING:
@@ -65,10 +89,9 @@ func _draw() -> void:
 		Match.State.COUNTDOWN:
 			_draw_countdown()
 		Match.State.FIGHT:
-			if age < FIGHT_TIME:
-				var fade := clampf((FIGHT_TIME - age) / 0.45, 0.0, 1.0)
-				var grow := 1.0 + 0.7 * pow(1.0 - clampf(age / 0.14, 0.0, 1.0), 2.0) + age * 0.08
-				_big("FIGHT!", size * Vector2(0.5, 0.36), 130.0, grow, Color(UiTheme.ACCENT, fade))
+			var fade := clampf((FIGHT_TIME - age) / 0.45, 0.0, 1.0)
+			var grow := 1.0 + 0.7 * pow(1.0 - clampf(age / 0.14, 0.0, 1.0), 2.0) + age * 0.08
+			_big("FIGHT!", size * Vector2(0.5, 0.36), 130.0, grow, Color(UiTheme.ACCENT, fade))
 		Match.State.ROUND_END, Match.State.MATCH_END:
 			_draw_result()
 
@@ -83,8 +106,8 @@ func _draw_countdown() -> void:
 		return
 	var number := ceili(left)
 	var since := float(number) - left
-	var grow := 1.0 + 0.8 * pow(1.0 - clampf(since / 0.2, 0.0, 1.0), 2.0)
-	var fade := 1.0 - clampf((since - 0.75) / 0.25, 0.0, 0.6)
+	var grow := 1.0 + 0.8 * pow(1.0 - clampf(since / COUNT_POP, 0.0, 1.0), 2.0)
+	var fade := 1.0 - clampf((since - COUNT_FADE) / (1.0 - COUNT_FADE), 0.0, 0.6)
 	_big(str(number), size * Vector2(0.5, 0.42), 170.0, grow, Color(UiTheme.TEXT if number > 1 else UiTheme.ACCENT, fade))
 
 
@@ -96,7 +119,7 @@ func _big(text: String, center: Vector2, font_size: float, grow: float, color: C
 
 
 func _draw_result() -> void:
-	var open := 1.0 - pow(1.0 - clampf(age / 0.25, 0.0, 1.0), 3.0)
+	var open := 1.0 - pow(1.0 - clampf(age / OPEN_TIME, 0.0, 1.0), 3.0)
 	var middle := size.y * 0.17
 	var half := 74.0 * open
 	if _state == Match.State.MATCH_END:

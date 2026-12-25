@@ -3,11 +3,15 @@ extends HudWidget
 ## Top right: who destroyed whom.
 
 const LIFE := 7.0
+const SLIDE_TIME := 0.18
+const FADE_TIME := 0.6
 const MAX_LINES := 5
 const ROW_HEIGHT := 34.0
 
 ## [{killer: String, victim: String, killer_color, victim_color, mine: bool, age: float}]
 var lines: Array[Dictionary] = []
+
+var _count := 0
 
 
 func _ready() -> void:
@@ -18,8 +22,9 @@ func reset() -> void:
 	lines.clear()
 
 
-func _process(delta: float) -> void:
-	super(delta)
+func _advance(delta: float) -> void:
+	if lines.is_empty():
+		return
 	for line in lines:
 		line.age += delta
 	lines = lines.filter(func(line: Dictionary) -> bool: return line.age < LIFE)
@@ -28,6 +33,7 @@ func _process(delta: float) -> void:
 func _on_robot_destroyed(robot_id: int, killer_id: int, _pos: Vector3) -> void:
 	var by_someone := killer_id != 0 and killer_id != robot_id
 	var me := hud.local_id()
+	_count += 1
 	# Names are stored now, because the player may leave while the line is on screen.
 	lines.append({
 		killer = hud.name_of(killer_id) if by_someone else "",
@@ -41,14 +47,25 @@ func _on_robot_destroyed(robot_id: int, killer_id: int, _pos: Vector3) -> void:
 		lines.pop_front()
 
 
-func _draw() -> void:
+func _refresh() -> void:
 	# The result banner covers this corner.
-	if hud.state() == Match.State.ROUND_END:
+	if lines.is_empty() or hud.state() == Match.State.ROUND_END:
+		redraw_for([])
+		return
+	var now := [_count]
+	for line in lines:
+		# Lines stand still between sliding in and fading out.
+		now.append(line.age if line.age < SLIDE_TIME or line.age > LIFE - FADE_TIME else SLIDE_TIME)
+	redraw_for(now)
+
+
+func _draw() -> void:
+	if look.is_empty():
 		return
 	var y := EDGE
 	for line in lines:
-		var fade := clampf((LIFE - line.age) / 0.6, 0.0, 1.0)
-		var slide := 40.0 * pow(1.0 - clampf(line.age / 0.18, 0.0, 1.0), 2.0)
+		var fade := clampf((LIFE - line.age) / FADE_TIME, 0.0, 1.0)
+		var slide := 40.0 * pow(1.0 - clampf(line.age / SLIDE_TIME, 0.0, 1.0), 2.0)
 		var killer := fit(line.killer, &"bold", 17, 215.0)
 		var victim := fit(line.victim, &"bold", 17, 215.0)
 		var arena := killer == ""
