@@ -124,7 +124,7 @@ func _check(robot: Robot, everyone: Array[Robot], game: Match, delta: float) -> 
 		return
 	var space := game.arena.bounds()
 	var past := maxf(maxf(space.position.x - here.x, here.x - space.end.x), maxf(space.position.z - here.z, here.z - space.end.z))
-	watch.outside = watch.outside + delta if past > (3.0 if game.arena.id == &"quarry" else 0.3) or here.y > space.end.y + 3.0 else 0.0
+	watch.outside = watch.outside + delta if past > (3.0 if game.arena.id in [&"quarry", &"caldera"] else 0.3) or here.y > space.end.y + 3.0 else 0.0
 	if watch.outside > 0.5 and game.arena.id != &"skydeck":
 		_report(game, robot, watch, "outside")
 	if robot.energy < -0.001 or robot.energy > robot.energy_max + 0.001 or robot.shield < -0.001 or robot.shield > robot.shield_max + 0.001:

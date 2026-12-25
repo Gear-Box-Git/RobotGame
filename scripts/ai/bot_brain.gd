@@ -19,6 +19,9 @@ const SKILLS: Array[Dictionary] = [
 const PLAN_INTERVAL := 0.1
 const DIRECTIONS := 16
 const CONTACT_KINDS: Array[StringName] = [&"saw", &"drum", &"hammer", &"flipper", &"ram"]
+## Guns that only reach what is almost touching.
+const CLOSE_KINDS: Array[StringName] = [&"cone", &"arc"]
+const LOB_DISTANCE := 12.0
 const GRUDGE_SECONDS := 6.0
 const WEAPON_REFRESH := 0.25
 
@@ -194,7 +197,7 @@ func _inspect_parts() -> void:
 				else:
 					_guns.append(part)
 					var threat := _threat(stats)
-					if stats.kind == &"cone":
+					if stats.kind in CLOSE_KINDS:
 						contact += threat
 					else:
 						ranged += threat
@@ -433,7 +436,7 @@ func _wish_charge(goal: Vector3, here: Vector3, toward: Vector3, side: Vector3, 
 			_detour = -_detour if rng.randf() < 0.5 else _detour
 			_detour_until = _time + rng.randf_range(1.5, 2.5)
 		way = (way + side * _detour * 0.9).normalized()
-	var flames := _guns.any(func(gun: Robot.PartState) -> bool: return gun.def.kind() == &"cone")
+	var flames := _guns.any(func(gun: Robot.PartState) -> bool: return gun.def.kind() in CLOSE_KINDS)
 	if flames and _contacts.is_empty() and distance < 4.0:
 		_face = toward
 		return Vector3.ZERO
@@ -573,6 +576,11 @@ func _way_out(here: Vector3) -> Vector3:
 	var sliding := speed > 2.0 and _danger_at(here, velocity / speed, _stopping(speed) * 0.8 + _size * 0.5) > 0.9
 	if not sliding and _danger_at(here, Vector3.ZERO, 0.0) < 0.5:
 		return Vector3.ZERO
+	if is_instance_valid(_arena):
+		var known := _arena.way_out(here)
+		if known != Vector3.ZERO:
+			_last_way = known
+			return known
 	var best := Vector3.ZERO
 	var best_score := INF
 	for i in DIRECTIONS:
@@ -772,7 +780,9 @@ func _leading_gun() -> Robot.PartState:
 		var stats := part.def.stats
 		var score := _threat(stats)
 		if stats.kind == &"projectile":
-			score += 200.0 if float(ready.get(part.index, 1.0)) > 0.85 else -200.0
+			# Up close a slow bomb seldom lands, so the others should not wait for it.
+			var worth: bool = not stats.get("lob", false) or distance > LOB_DISTANCE
+			score += 200.0 if worth and float(ready.get(part.index, 1.0)) > 0.85 else -200.0
 		if distance > _reach_of(stats):
 			score -= 1000.0
 		if score > best_score:
@@ -788,7 +798,7 @@ func _aim_point(gun: Robot.PartState) -> Vector3:
 		var stats := gun.def.stats
 		var flight := 0.0
 		for i in 3:
-			flight = minf(from.distance_to(goal + _seen_vel * flight) / float(stats.speed), 3.0)
+			flight = minf(Projectile.flight_time(stats, from.distance_to(goal + _seen_vel * flight)), 3.0)
 		# A homing rocket corrects part of the lead by itself.
 		var lead: float = _skill.lead * (0.6 if stats.homing > 0.0 else 1.0)
 		# Only the lead: the weapon system raises the barrel for shells that drop.
@@ -802,7 +812,7 @@ func _can_hit(part: Robot.PartState, aim: Vector3) -> bool:
 	var from := _pose(robot, part).origin
 	var stats := part.def.stats
 	var distance := from.distance_to(_seen_pos)
-	if distance > _reach_of(stats) + (1.0 if stats.kind == &"cone" else 0.0):
+	if distance > _reach_of(stats) + (1.0 if stats.kind in CLOSE_KINDS else 0.0):
 		return false
 	# A weapon cannot shoot through its own mount.
 	return (aim - from).normalized().dot(_pose(robot, part).basis.y) > -0.25

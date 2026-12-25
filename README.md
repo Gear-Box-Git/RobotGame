@@ -20,7 +20,7 @@ The game uses UDP port 24680, and 24681 to 24683 to find games.
 | --- | --- |
 | Drive | W A S D |
 | Aim and fire | Mouse, left button |
-| Secondary weapons (rockets, drum, hammer, flipper) | Right button or E |
+| Secondary weapons (rockets, mortar, mines, drum, blade, hammer, flipper) | Right button or E |
 | Boost (needs thrusters) | Shift |
 | Flip upright | R |
 | Scores | Tab |

@@ -22,11 +22,16 @@ const MELEE_RECOIL := 0.3
 ## The flame deals the full damage to the nearest part and less to those behind it.
 const FLAME_FALLOFF: Array[float] = [1.0, 0.7, 0.5, 0.35, 0.25]
 ## How far the teeth reach beyond the drawn disc, so that a robot bouncing off stays in contact.
-const SAW_BITE := 0.15
+const SAW_BITE := 0.22
 const SAW_DAMAGE_STEP := 0.1
+## A coil strikes the nearest part fully and those behind it less.
+const ARC_FALLOFF: Array[float] = [1.0, 0.5, 0.35]
+## Coils spark from this high above their mount.
+const COIL_HEIGHT := 0.2
 const DRUM_MIN_SPIN := 0.2
 const DRUM_SPIN_AFTER_HIT := 0.4
 const SMASH_PARTS := 5
+const PIERCE_DEPTH := 6.0
 const RAM_MIN_SPEED := 2.5
 const RAM_MAX_SPEED := 25.0
 const RAM_COOLDOWN := 0.5
@@ -128,10 +133,13 @@ func simulate_tick(delta: float) -> void:
 			_tick_gun(mount, pose, is_held, delta)
 			continue
 		match mount.kind:
+			&"arc":
+				_tick_arc(mount, pose, is_held)
 			&"saw":
 				_tick_saw(mount, pose.translated_local(Vector3.UP * BLADE_HEIGHT), near, delta)
 			&"drum":
-				_tick_drum(mount, pose.translated_local(Vector3.UP * BLADE_HEIGHT), near, is_held, delta)
+				var axle := 0.0 if mount.stats.get("flat", false) else BLADE_HEIGHT
+				_tick_drum(mount, pose.translated_local(Vector3.UP * axle), near, is_held, delta)
 			&"hammer", &"flipper":
 				_tick_swing(mount, pose, near, is_held, delta)
 			&"ram":
@@ -164,6 +172,15 @@ func visual_tick(delta: float) -> void:
 		mount.animate(aim, delta)
 
 
+## True when a living part is within `distance` of a world position.
+func is_near(pos: Vector3, distance: float) -> bool:
+	_setup()
+	if robot.global_position.distance_to(pos) > distance + _bound:
+		return false
+	var near := _nearest_part(pos)
+	return not near.is_empty() and near.distance <= distance
+
+
 ## 0..1 readiness per weapon part index, for the HUD. A drum reports its speed. Destroyed weapons are left out.
 func readiness() -> Dictionary[int, float]:
 	_setup()
@@ -189,7 +206,7 @@ func _setup() -> void:
 			continue
 		var mount := WeaponMount.new(part)
 		_mounts.append(mount)
-		_has_melee = _has_melee or not mount.is_turret
+		_has_melee = _has_melee or not (mount.is_turret or mount.kind == &"arc")
 		same.get_or_add(part.def.id, []).append(mount)
 	for group: Array in same.values():
 		for i in group.size():
@@ -249,8 +266,9 @@ func _wanted_direction(mount: WeaponMount, from: Vector3) -> Vector3:
 		return offset.normalized()
 	var v2: float = mount.stats.speed * mount.stats.speed
 	var root := v2 * v2 - gravity * (gravity * distance * distance + 2.0 * offset.y * v2)
-	# Out of range: 45 degrees gets closest.
-	var slope := (v2 - sqrt(root)) / (gravity * distance) if root >= 0.0 else 1.0
+	# Two arcs reach the point, a flat one and a high one. Out of range: 45 degrees gets closest.
+	var side := 1.0 if mount.stats.get("lob", false) else -1.0
+	var slope := (v2 + side * sqrt(root)) / (gravity * distance) if root >= 0.0 else 1.0
 	return (flat / distance + Vector3.UP * slope).normalized()
 
 
@@ -286,6 +304,10 @@ func _fire_hitscan(mount: WeaponMount, from: Vector3, muzzle: Vector3, direction
 		var index := target.part_from_shape(hit.shape)
 		if index < 0:
 			continue
+		if stats.has("pierce"):
+			_pierce(target, end, aim, stats)
+			_push(target, aim * float(stats.impulse), end)
+			continue
 		var by_part: Dictionary = hits.get_or_add(target, {})
 		var entry: Array = by_part.get_or_add(index, [0, end])
 		entry[0] += 1
@@ -300,12 +322,38 @@ func _fire_hitscan(mount: WeaponMount, from: Vector3, muzzle: Vector3, direction
 	_recoil(direction * float(stats.impulse) * pellets * RECOIL, muzzle)
 
 
+## A slug spends its damage on one part after another along its path.
+func _pierce(target: Robot, from: Vector3, direction: Vector3, stats: Dictionary) -> void:
+	var to_local := target.global_transform.affine_inverse()
+	var start := to_local * (from - direction * 0.05)
+	var end := to_local * (from + direction * PIERCE_DEPTH)
+	target.weapons._setup()
+	var line: Array[Array] = []
+	for part in target.parts:
+		if part.alive:
+			var entry: Variant = target.weapons._boxes[part.index].intersects_segment(start, end)
+			if entry != null:
+				line.append([start.distance_to(entry), part.index, entry])
+	line.sort()
+	var damage: float = stats.damage
+	for i in mini(line.size(), stats.pierce):
+		var part := target.parts[line[i][1]]
+		if not part.alive:
+			continue # It fell off with the one before.
+		var takes := minf(damage, part.hp + target.shield)
+		target.apply_damage(part.index, takes, robot.robot_id, target.global_transform * (line[i][2] as Vector3))
+		damage -= takes
+		if damage < 1.0 or not target.alive:
+			return
+
+
 func _fire_projectile(mount: WeaponMount, from: Vector3, muzzle: Vector3, direction: Vector3) -> void:
 	var stats := mount.stats
 	var aim := _spread(direction, stats.spread)
-	Projectile.launch(robot, stats, from, muzzle, aim * float(stats.speed))
+	Projectile.launch(robot, stats, from, muzzle, aim * float(stats.speed), mount.index)
 	mount.show_shot()
-	var share := ROCKET_RECOIL if stats.homing > 0.0 else RECOIL
+	# Rockets push themselves, and what a thrown mine does later is no kick now.
+	var share := ROCKET_RECOIL if stats.homing > 0.0 or stats.has("sense") else RECOIL
 	_recoil(aim * float(stats.impulse) * share, muzzle)
 
 
@@ -331,6 +379,37 @@ func _fire_cone(mount: WeaponMount, from: Vector3, muzzle: Vector3, direction: V
 					break
 			target.apply_damage(burned[i][1], float(stats.damage) * FLAME_FALLOFF[i], robot.robot_id, pos)
 	_ray.collision_mask = HIT_MASK
+
+
+## Sparks to the nearest part of every enemy in reach, wherever the player points.
+func _tick_arc(mount: WeaponMount, pose: Transform3D, held: bool) -> void:
+	if not held or mount.cooldown > 0.0 or robot.energy < mount.energy:
+		return
+	var stats := mount.stats
+	var from := pose * Vector3(0, COIL_HEIGHT, 0)
+	var space := robot.get_world_3d().direct_space_state
+	var struck := false
+	_ray.collision_mask = Layers.WORLD
+	_ray.from = from
+	for enemy in _enemies_within(stats.range):
+		var target := enemy.robot
+		var found := enemy._parts_in_cone(target.global_transform.affine_inverse() * from, Vector3.UP, PI, stats.range)
+		if found.is_empty():
+			continue
+		_ray.to = target.global_transform * (found[0][2] as Vector3)
+		if not space.intersect_ray(_ray).is_empty():
+			continue
+		struck = true
+		for i in mini(found.size(), ARC_FALLOFF.size()):
+			var at: Vector3 = target.global_transform * (found[i][2] as Vector3)
+			GameEvents.shot.emit(robot.robot_id, mount.index, mount.fx, from, at)
+			target.apply_damage(found[i][1], float(stats.damage) * ARC_FALLOFF[i], robot.robot_id, at)
+		target.energy = maxf(target.energy - float(stats.drain), 0.0)
+	_ray.collision_mask = HIT_MASK
+	# Without anything to jump to it costs nothing.
+	if struck:
+		robot.use_energy(mount.energy)
+		mount.cooldown = mount.interval
 
 
 ## [distance, part index, nearest point] of living parts in the cone, nearest first, in robot space.
@@ -396,11 +475,14 @@ func _tick_drum(mount: WeaponMount, pose: Transform3D, near: Array[WeaponSystem]
 	_drive_drum(mount, delta)
 	if near.is_empty() or mount.cooldown > 0.0 or mount.spin < DRUM_MIN_SPIN:
 		return
-	var thickness := 2.0 * (float(mount.stats.radius) + 0.15)
-	var touching := _touching(_box(&"drum", Vector3(1.6, thickness, thickness)), pose)
+	var width := 2.0 * (float(mount.stats.radius) + 0.15)
+	var size := Vector3(width, 0.5, width) if mount.stats.get("flat", false) else Vector3(1.6, width, width)
+	var touching := _touching(_box(mount.fx, size), pose)
 	for target in touching:
 		var power := mount.spin
-		if _strike(mount, target, touching[target], pose.origin, power, Vector3.UP * 0.8):
+		# A drum throws upwards, a lying bar slaps aside.
+		var lift := 0.25 if mount.stats.get("flat", false) else 0.8
+		if _strike(mount, target, touching[target], pose.origin, power, Vector3.UP * lift):
 			mount.cooldown = mount.stats.cooldown
 			mount.spin *= DRUM_SPIN_AFTER_HIT
 			GameEvents.weapon_action.emit(robot.robot_id, mount.index, &"drum_hit")
@@ -432,11 +514,13 @@ func _land_swing(mount: WeaponMount, pose: Transform3D) -> void:
 	var reach: float = mount.stats.reach
 	var hammer := mount.kind == &"hammer"
 	# The arm sweeps the quarter circle between local forward and local up, so the same
-	# zone serves a weapon on the deck and one on the bumper.
-	var size := Vector3(0.7 if hammer else 0.95, reach + 0.45, reach + 0.3)
-	var zone := pose * Transform3D(Basis.IDENTITY, Vector3(0, size.y * 0.5 - 0.45, -size.z * 0.5 + 0.1))
+	# zone serves a weapon on the deck and one on the bumper. A hammer also comes down on what is
+	# lower than its mount.
+	var below := 1.1 if hammer else 0.45
+	var size := Vector3(0.8 if hammer else 0.95, reach + below, reach + 0.3)
+	var zone := pose * Transform3D(Basis.IDENTITY, Vector3(0, size.y * 0.5 - below, -size.z * 0.5 + 0.1))
 	var push := (-pose.basis.y * 0.8 - pose.basis.z * 0.6) if hammer else (Vector3.UP + pose.basis.y * 0.15 - pose.basis.z * 0.15)
-	var head := pose * (Vector3(0, 0.5, -0.7) * reach if hammer else Vector3(0, 0, -0.5) * reach)
+	var head := pose * (Vector3(0, 0.1, -0.75) * reach if hammer else Vector3(0, 0, -0.5) * reach)
 	var touching := _touching(_box(mount.kind, size), zone)
 	for target in touching:
 		_strike(mount, target, touching[target], head, 1.0, push.normalized(), hammer)

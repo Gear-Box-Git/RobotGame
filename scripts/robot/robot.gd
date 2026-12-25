@@ -163,7 +163,7 @@ static func _build_shape(def: PartDef) -> CollisionShape3D:
 			track.size = Vector3(float(def.stats.radius) * 1.4, bounds.size.y * 0.96, bounds.size.z * 0.94)
 			node.shape = track
 			return node
-	if def.id == &"wedge":
+	if def.stats.get("sloped", false):
 		# Full underside and back, sloping down towards the front.
 		var hull := ConvexPolygonShape3D.new()
 		var half := bounds.size * 0.48

@@ -10,6 +10,9 @@ const RAMPS: Dictionary[StringName, Array] = {
 	&"skydeck": [[Vector3(0, 0, 31), Vector3(0, 0, 10)], [Vector3(30, 0, 0), Vector3(10, 0, 0)]],
 	&"quarry": [[Vector3(-21, 0, 29), Vector3(-21, 0, 0)], [Vector3(8, 0, -16), Vector3(-20, 0, -16)], [Vector3(18, 0, 28), Vector3(18, 0, 0)], [Vector3(16, 0, -1), Vector3(-24, 0, -1)]],
 	&"neon": [[Vector3(0, 0, 20), Vector3(0, 0, -20)], [Vector3(20, 0, 2), Vector3(-20, 0, 2)], [Vector3(16, 0, 28), Vector3(-16, 0, 28)], [Vector3(-16, 0, 28), Vector3(16, 0, 28)], [Vector3(10, 0, 20), Vector3(-6, 0, -4)]],
+	&"caldera": [[Vector3(23.5, 0, 23.5), Vector3(8, 0, 8)], [Vector3(9, 0, 9), Vector3(24, 0, 24)], [Vector3(0, 0, 21), Vector3(0, 0, 5)], [Vector3(32, 0, 0), Vector3(5, 0, 0)]],
+	&"thin_ice": [[Vector3(0, 0, 29), Vector3(0, 0, -29)], [Vector3(0, 0, -29), Vector3(0, 0, 29)]],
+	&"scrapyard": [[Vector3(11, 0, 15.5), Vector3(11, 0, -15.5)], [Vector3(-11, 0, -15.5), Vector3(-11, 0, 15.5)], [Vector3(16, 0, 25), Vector3(16, 0, 14)], [Vector3(0, 0, 11), Vector3(0, 0, 0)]],
 }
 
 var _arena: Arena
@@ -39,7 +42,7 @@ func _start(arena_id: StringName, bp: RobotBlueprint, from: Vector3, to: Vector3
 		_robot.queue_free()
 		await get_tree().physics_frame
 	_arena = Arena.create(arena_id)
-	_arena.hazards = _arena.hazards.filter(func(h: ArenaHazard) -> bool: return h is BoostPad)
+	_arena.hazards = _arena.hazards.filter(func(h: ArenaHazard) -> bool: return h is BoostPad or h is Conveyor or h is IceSlab)
 	add_child(_arena)
 	_arena.simulate = true
 	_robot = Robot.create(bp.duplicate_blueprint(), 1, bp.name, true)

@@ -185,24 +185,7 @@ func _build_pads(kit: ArenaKit, shell: Material) -> void:
 	for i in 4:
 		spots.append(Basis(Vector3.UP, i * PI * 0.5) * Vector3(0, 0, 18.2))
 	for i in spots.size():
-		var at := spots[i]
-		var radius := 2.4 if i == 0 else 1.9
-		var lamp := kit.mirrored(kit.shadowless(ArenaKit.glow(1.25))) as ShaderMaterial
-		kit.arc(shell, at + Vector3.UP * 0.02, 0.0, radius, 0, TAU, SHELL * 2.0, 28)
-		kit.arc(lamp, at + Vector3.UP * 0.04, radius - 0.2, radius, 0, TAU, LIME, 32)
-		kit.arc(lamp, at + Vector3.UP * 0.04, radius * 0.5, radius * 0.56, 0, TAU, LIME, 24)
-		# Lightning bolt.
-		var bolt := func(x: float, z: float) -> Vector3: return at + Vector3(x, 0.04, z) * Vector3(radius * 0.4, 1, radius * 0.4)
-		kit.quad(lamp, bolt.call(-0.55, 0.15), bolt.call(0.05, 0.15), bolt.call(0.45, -1.0), bolt.call(-0.05, -1.0), LIME)
-		kit.quad(lamp, bolt.call(-0.35, 1.0), bolt.call(0.6, -0.2), bolt.call(0.0, -0.2), bolt.call(-0.35, 1.0), LIME)
-		var pad := ChargePad.create(at, radius, 4.0 + (0.0 if i == 0 else 7.0 + (i % 2) * 7.0), 14.0)
-		pad.burn = 6.0
-		pad.lamp = lamp
-		pad.column = ArenaKit.model(func(sub: ArenaKit) -> void:
-			var glow := sub.shadowless(ArenaKit.beam(LIME, 0.55, 0.5, 2.0))
-			sub.light_shaft(Vector3(0, 0.05, 0), Vector3.UP, 4.0, radius * 0.95, glow, 1.0))
-		pad.add_child(pad.column)
-		add_hazard(pad)
+		add_charge_pad(kit, shell, SHELL * 2.0, spots[i], 2.4 if i == 0 else 1.9, LIME, 4.0 + (0.0 if i == 0 else 7.0 + (i % 2) * 7.0), 14.0, 6.0, true)
 
 
 func _build_city(kit: ArenaKit) -> void:

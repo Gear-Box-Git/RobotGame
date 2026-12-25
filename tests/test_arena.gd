@@ -28,7 +28,7 @@ func _close(arena: Arena) -> void:
 
 
 func test_list_and_fallback() -> void:
-	check_eq(_ids(), [&"foundry", &"skydeck", &"quarry", &"neon"] as Array[StringName])
+	check_eq(_ids(), [&"foundry", &"skydeck", &"quarry", &"neon", &"caldera", &"thin_ice", &"scrapyard"] as Array[StringName])
 	var fallback := Arena.create(&"no such place")
 	check_eq(fallback.id, &"foundry")
 	fallback.free()
@@ -83,6 +83,17 @@ func test_floor_has_no_holes() -> void:
 					missing += 1
 		check_eq(missing, 0, "%s holes" % id)
 		await _close(arena)
+
+
+func test_caldera_surface_matches_collision() -> void:
+	var arena := await _open(&"caldera")
+	var worst := 0.0
+	for i in 200:
+		var at := Vector2(4.0 + i * 0.09, 0).rotated(i * 0.7)
+		var hit := _down(arena, Vector3(at.x, 30, at.y))
+		worst = maxf(worst, absf((hit.position as Vector3).y - arena.call(&"height_at", at.x, at.y) as float))
+	check(worst < 0.03, "drawn ground is off by %.3f" % worst)
+	await _close(arena)
 
 
 func test_quarry_surface_matches_collision() -> void:
@@ -205,19 +216,106 @@ func test_preview_camera_sees_the_middle() -> void:
 		arena.free()
 
 
-func test_quarry_rim_is_closed() -> void:
-	var arena := await _open(&"quarry")
-	var space := arena.get_world_3d().direct_space_state
+func test_rims_are_closed() -> void:
+	for id: StringName in [&"quarry", &"caldera", &"thin_ice", &"scrapyard"]:
+		var arena := await _open(id)
+		var space := arena.get_world_3d().direct_space_state
+		for i in 90:
+			var dir := Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 90)
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(0, 12, 0), Vector3(0, 12, 0) + dir * 60.0, Layers.WORLD)
+			var hit := space.intersect_ray(ray)
+			check(not hit.is_empty() and (hit.position as Vector3).length() < 47.0, "%s is open towards %s" % [id, dir])
+		await _close(arena)
+
+
+func test_flood_spares_the_high_ground() -> void:
+	var arena := Arena.create(&"caldera")
+	var tide := arena.hazards.filter(func(h: ArenaHazard) -> bool: return h is LavaTide)[0] as LavaTide
+	var basin := Vector3(12, 0.0, 14)
+	var near_ramp := Vector3(14, 1.3, 14)
+	arena.clock = 5.0
+	check(arena.danger_at(basin) < 0.3, "basin is dry at first")
+	check_eq(arena.danger_at(Vector3(18, -1.1, 7.6)), 1.0, "standing lava burns")
+	arena.clock = tide.offset + 1.0
+	check(arena.danger_at(basin) > 0.5, "warning counts")
+	check(arena.danger_at(near_ramp) < arena.danger_at(Vector3(0.5, 0.0, 22.5)), "danger falls towards the way out")
+	arena.clock = tide.offset + LavaTide.WARN + LavaTide.RISE + 1.0
+	check_eq(arena.danger_at(basin), 1.0, "flooded")
+	for spawn in arena.spawn_points():
+		check_eq(arena.danger_at(spawn.origin), 0.0, "terrace is dry")
+	arena.free()
+
+
+func test_ice_leaves_a_way_round_the_holes() -> void:
+	var arena := Arena.create(&"thin_ice")
+	var slabs := arena.hazards.filter(func(h: ArenaHazard) -> bool: return h is IceSlab)
+	check(slabs.size() > 20, "%d slabs" % slabs.size())
+	for tick in 4 * 80:
+		var gone := slabs.filter(func(slab: IceSlab) -> bool: return slab.depth(tick * 0.25) > 0.0)
+		for i in gone.size():
+			for k in i:
+				var gap: float = (gone[i] as IceSlab).event_position().distance_to((gone[k] as IceSlab).event_position())
+				check(gap > 8.0, "neighbours sink together at %.2f s" % (tick * 0.25))
+	arena.free()
+
+
+func test_robot_falls_through_broken_ice() -> void:
+	var arena := await _open(&"thin_ice")
+	arena.simulate = true
+	var slab := arena.hazards.filter(func(h: ArenaHazard) -> bool: return h is IceSlab)[0] as IceSlab
+	var robot := Robot.create(Presets.all()[0], 1, "Dummy", true)
+	arena.add_child(robot)
+	robot.place_on_ground(Transform3D(Basis.IDENTITY, slab.event_position()))
+	arena.clock = slab.offset + 0.5
 	for i in 90:
-		var dir := Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 90)
-		var ray := PhysicsRayQueryParameters3D.create(Vector3(0, 12, 0), Vector3(0, 12, 0) + dir * 60.0, Layers.WORLD)
-		var hit := space.intersect_ray(ray)
-		check(not hit.is_empty() and (hit.position as Vector3).length() < 47.0, "open towards %s" % dir)
+		arena.clock += 1.0 / 60.0
+		await physics_frames(1)
+	check(robot.core_position().y > 0.0, "the slab holds during the warning")
+	for i in 240:
+		arena.clock += 1.0 / 60.0
+		await physics_frames(1)
+	check(robot.core_position().y < arena.kill_height, "it fell to %.1f" % robot.core_position().y)
+	await _close(arena)
+
+
+func test_belts_carry_robots() -> void:
+	var arena := await _open(&"scrapyard")
+	arena.simulate = true
+	var belt := arena.hazards.filter(func(h: ArenaHazard) -> bool: return h is Conveyor)[0] as Conveyor
+	var robot := Robot.create(Presets.all()[0], 1, "Dummy", true)
+	arena.add_child(robot)
+	robot.place_on_ground(belt.global_transform.translated_local(Vector3(0, 0, 8)))
+	var from := robot.global_position
+	await physics_frames(90)
+	var moved := (robot.global_position - from).dot(-belt.global_basis.z)
+	check(moved > 3.0, "carried %.1f m" % moved)
+	await _close(arena)
+
+
+func test_magnet_carries_robots_to_the_shredder() -> void:
+	var arena := await _open(&"scrapyard")
+	arena.simulate = true
+	var magnet := arena.hazards.filter(func(h: ArenaHazard) -> bool: return h is CraneMagnet)[0] as CraneMagnet
+	arena.clock = magnet.offset + CraneMagnet.WARN - 0.1
+	var robot := Robot.create(Presets.all()[0], 1, "Dummy", true)
+	arena.add_child(robot)
+	robot.place_on_ground(Transform3D(Basis.IDENTITY, magnet.spot(arena.clock)))
+	var highest := 0.0
+	var nearest := INF
+	for i in 420:
+		arena.clock += 1.0 / 60.0
+		await physics_frames(1)
+		highest = maxf(highest, robot.core_position().y)
+		nearest = minf(nearest, Vector2(robot.core_position().x, robot.core_position().z).length())
+	check(highest > 4.0 and highest < 10.0, "lifted to %.1f m" % highest)
+	check(nearest < 3.0, "came within %.1f m of the shredder" % nearest)
+	check(robot.health_fraction() < 1.0, "the shredder bit it")
 	await _close(arena)
 
 
 func test_hazards_hurt_whoever_stays() -> void:
-	for entry: Array in [[&"foundry", &"FloorSaw"], [&"foundry", &"Crusher"], [&"skydeck", &"Sweeper"], [&"quarry", &"BlastCharge"]]:
+	for entry: Array in [[&"foundry", &"FloorSaw"], [&"foundry", &"Crusher"], [&"skydeck", &"Sweeper"], [&"quarry", &"BlastCharge"],
+			[&"caldera", &"LavaTide"], [&"scrapyard", &"Shredder"]]:
 		var arena := await _open(entry[0])
 		arena.simulate = true
 		var hazard: ArenaHazard = arena.hazards.filter(func(h: ArenaHazard) -> bool: return h.name == entry[1])[0]
@@ -226,6 +324,8 @@ func test_hazards_hurt_whoever_stays() -> void:
 			at = hazard.global_transform * Vector3(0, 0, -2.5)
 		elif hazard is Sweeper:
 			at = Vector3(0, 0, 9)
+		elif hazard is LavaTide:
+			at = Vector3(12, 0, 14)
 		at.y = maxf(arena.call(&"height_at", at.x, at.z) if arena.has_method(&"height_at") else 0.0, 0.0)
 		var robot := Robot.create(Presets.all()[0], 1, "Dummy", true)
 		arena.add_child(robot)

@@ -534,3 +534,142 @@ func test_eight_robots_firing_are_cheap() -> void:
 	var per_tick := spent / 60000.0
 	print("     8 robots with 7 weapons: %.2f ms per tick" % per_tick)
 	check(per_tick < 8.0, "%.2f ms per tick" % per_tick)
+
+
+func test_railgun_pierces_what_is_in_line() -> void:
+	var stats := _stats(&"railgun")
+	var shooter := _armed(&"railgun")
+	var target := _dummy([[&"block", Vector3i(0, 3, 0), 0], [&"block", Vector3i(0, 3, -1), 0], [&"block", Vector3i(0, 4, 0), 0]], Vector3(0, 0, -10))
+	target.parts[1].hp = 40.0
+	target.parts[2].hp = 1000.0
+	shooter.input.aim = Vector3(0, 1.55, -10)
+	shooter.input.primary = true
+	await physics_frames(20)
+	check_eq(_shots, 1, "one slug")
+	_near(target.by_part.get(1, 0.0), 40.0, "the first block takes what it can")
+	_near(target.by_part.get(2, 0.0), stats.damage - 40.0, "the rest goes to the one behind")
+	check(not target.by_part.has(3), "nothing above the line is hurt")
+
+
+func test_mortar_fires_over_a_wall() -> void:
+	var shooter := _armed(&"mortar")
+	var target := _screen(18.0)
+	var wall := _wall(-9.0, 0.5)
+	wall.position.y = -5.0
+	_wall(-18.0, 10.0).position.y = -10.3
+	shooter.input.aim = Vector3(0, 1.25, -18)
+	shooter.input.secondary = true
+	var ticks := 0
+	while _ended.is_empty() and ticks < 400:
+		await physics_frames(1)
+		ticks += 1
+	_near(ticks / 60.0, Projectile.flight_time(_stats(&"mortar"), 18.0), "time to land", 0.6)
+	check(target.damage + target.blast_damage > 0.0, "it came down on the target, not at %s" % [_ended])
+	check(_ended.all(func(at: Vector3) -> bool: return at.z < -12.0), "none hit the wall: %s" % [_ended])
+
+
+## A floor whose top is at height 0, and a mine lying on it at z = -6.
+func _mined(owner_robot: Dummy) -> Projectile:
+	var floor_body := _wall(-6.0, 40.0)
+	floor_body.position.y = -10.0
+	await physics_frames(2)
+	Projectile.launch(owner_robot, _stats(&"mine_layer"), Vector3(0, 1, -6), Vector3(0, 0.9, -6), Vector3(0, -3, 0), 1)
+	return Projectile.active[Projectile.active.keys()[-1]]
+
+
+func test_mine_waits_for_an_enemy() -> void:
+	var stats := _stats(&"mine_layer")
+	var layer := _dummy([], Vector3(0, 0.3, -4.8))
+	var enemy := _dummy([], Vector3(8, -0.6, -6))
+	var mine := await _mined(layer)
+	await physics_frames(int(stats.arming * 60.0) + 60)
+	check(mine.landed and absf(mine.position.y) < 0.15, "lies on the floor, not at %s" % mine.position)
+	check_eq(_explosions, 0, "its own side does not set it off")
+	enemy.position.x = 0.0
+	await physics_frames(15)
+	check_eq(_explosions, 1, "a visitor does")
+	_near(enemy.blast_damage, stats.damage, "full blast")
+	check_eq(layer.damage + layer.blast_damage, 0.0, "the owner is not hurt")
+
+
+func test_mine_needs_time_to_arm() -> void:
+	var layer := _dummy([], Vector3(12, 0, 0))
+	_dummy([], Vector3(0, -0.6, -7.2))
+	await _mined(layer)
+	await physics_frames(25)
+	check_eq(_explosions, 0, "still arming")
+	await physics_frames(50)
+	check_eq(_explosions, 1, "armed")
+
+
+func test_old_mines_make_room_and_expire() -> void:
+	var stats := _stats(&"mine_layer")
+	var layer := _dummy([], Vector3(12, 0, 0))
+	for i in int(stats.limit) + 2:
+		Projectile.launch(layer, stats, Vector3(i, 1, -6), Vector3(i, 0.9, -6), Vector3.ZERO, 1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check_eq(Projectile.active.size(), int(stats.limit))
+	check_eq(_explosions, 2, "the oldest went off")
+	var mine := await _mined(layer)
+	await physics_frames(30)
+	mine._age = stats.lasts
+	await physics_frames(15)
+	check(not is_instance_valid(mine), "gone after its time")
+
+
+func test_client_mine_stays_until_the_server_ends_it() -> void:
+	var puppet := _armed(&"mine_layer", false)
+	_wall(0.0, 40.0).position.y = -10.0
+	await physics_frames(2)
+	GameEvents.projectile_spawned.emit(9002, puppet.robot_id, &"mine", Vector3(0, 0.5, -6), Vector3(0, -2, 0))
+	await physics_frames(90)
+	var copy: Projectile = Projectile.active.get(9002)
+	check(copy != null and copy.landed, "copy lies there")
+	GameEvents.projectile_ended.emit(9002, Vector3.ZERO, Vector3.UP)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(not Projectile.active.has(9002), "copy is gone")
+	check_eq(_explosions, 0, "clients do not explode anything")
+
+
+func test_tesla_finds_its_own_target() -> void:
+	var stats := _stats(&"tesla")
+	var coil := _armed(&"tesla")
+	coil.input.primary = true
+	await physics_frames(10)
+	check_eq(coil.energy, 1000.0, "free while nobody is near")
+	# Behind it, while the player aims ahead.
+	var target := _dummy([], Vector3(0, 0, 3))
+	await physics_frames(3)
+	_near(target.damage, stats.damage, "damage")
+	_near(1000.0 - coil.energy, stats.energy, "energy")
+	_near(1000.0 - target.energy, stats.drain, "drained")
+	target.position.z = stats.range + 2.0
+	await physics_frames(40)
+	_near(target.damage, stats.damage, "out of reach")
+	target.position.z = 3.0
+	_wall(1.5, 0.1)
+	await physics_frames(40)
+	_near(target.damage, stats.damage, "walls stop it")
+
+
+func test_blade_hits_all_around() -> void:
+	var stats := _stats(&"blade")
+	for side: Vector3 in [Vector3(0, 0, -1.3), Vector3(1.3, 0, 0), Vector3(0, 0, 1.3)]:
+		var attacker := _armed(&"blade")
+		attacker.input.secondary = true
+		await physics_frames(int(stats.spinup * 60.0) + 5)
+		var target := _dummy([[&"block", Vector3i(0, 3, 0), 0]], side)
+		await physics_frames(5)
+		_near(target.damage, stats.damage, "at %s" % side)
+		attacker.free()
+		target.free()
+
+
+func test_hammer_reaches_below_its_mount() -> void:
+	var attacker := _armed(&"hammer")
+	var target := _dummy([], Vector3(0, -0.8, -1.6))
+	attacker.input.secondary = true
+	await physics_frames(20)
+	_near(target.damage, _stats(&"hammer").damage, "a low robot is hit")
