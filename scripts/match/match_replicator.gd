@@ -14,7 +14,6 @@ const RELIABLE_EVENTS: Array[StringName] = [
 const LOSSY_EVENTS: Array[StringName] = [&"shot", &"hit"]
 
 const SNAPSHOT_TICKS := 2
-const INPUT_TICKS := 2
 ## Payload limit per unreliable packet; leaves room for headers in a 1400 byte MTU.
 const PACKET_BYTES := 1100
 const INPUT_TIMEOUT := 0.4
@@ -26,6 +25,9 @@ const CHANNEL_INPUT := 2
 const CHANNEL_LOSSY := 3
 
 var game: Match
+## Client only: seconds since the last snapshot. Counted in ticks, so a hitch of this machine is
+## not mistaken for one of the network.
+var silence := 0.0
 
 var _peers: Array[int] = []
 var _reliable: Array = []
@@ -34,12 +36,13 @@ var _spawns: Array = []
 var _tick := 0
 ## Peer -> server_time of the last input, only while the robot may still be acting on it.
 var _input_times: Dictionary[int, float] = {}
+## Peer -> how far its count of ticks, sent with the input, was ahead of ours when the last one came.
+var _leads: Dictionary[int, int] = {}
 ## Peers that have stopped sending because the match is closing.
 var _closed: Dictionary[int, bool] = {}
 var _acknowledged := false
 var _hello_timer := 0.0
 var _frames_drawn := 0
-var _sent_buttons := 0
 
 
 func _init() -> void:
@@ -65,7 +68,9 @@ func _physics_process(delta: float) -> void:
 		flush()
 		if _tick % SNAPSHOT_TICKS == 0 and not _peers.is_empty():
 			_send_snapshots()
-	elif _connected():
+		return
+	silence = silence + delta if _acknowledged and game.state != Match.State.LOADING else 0.0
+	if _connected():
 		if not _acknowledged:
 			# The first frames build shaders and can take seconds; nobody should be fought meanwhile.
 			if _frames_drawn < LOADING_FRAMES:
@@ -98,6 +103,7 @@ func send_round(spawns: Array) -> void:
 	_reliable.clear()
 	_lossy.clear()
 	_input_times.clear()
+	_leads.clear()
 	_spawns = spawns
 	for peer in _peers:
 		_begin_round.rpc_id(peer, game.epoch, game.round_number, game.server_time, spawns, {}, [])
@@ -164,7 +170,7 @@ func _send_snapshots() -> void:
 	for batch in split_by_size(entries, PACKET_BYTES):
 		for peer in _peers:
 			_snapshot.rpc_id(peer, game.epoch, game.server_time, game.arena.clock,
-				game.state, game.time_left, batch)
+				game.state, game.time_left, _tick + _leads[peer] if _leads.has(peer) else 0, batch)
 
 
 ## Groups entries so that each group stays within `limit` bytes. An entry that is too
@@ -187,12 +193,13 @@ func _release_stale_inputs() -> void:
 		if game.server_time - _input_times[id] > INPUT_TIMEOUT:
 			_input_times.erase(id)
 			if game.robots.has(id):
-				Match.release_input(game.robots[id].input)
+				game.robots[id].input.release()
 
 
 func _on_peer_disconnected(peer: int) -> void:
 	_peers.erase(peer)
 	_input_times.erase(peer)
+	_leads.erase(peer)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -231,14 +238,18 @@ func _catch_up(peer: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", CHANNEL_INPUT)
-func _player_input(epoch: int, data: Array) -> void:
+func _player_input(epoch: int, tick: int, data: Array) -> void:
 	# Late packets still find this node while the screen is being changed.
 	if game.is_host and is_inside_tree():
-		accept_input(multiplayer.get_remote_sender_id(), epoch, data)
+		accept_input(multiplayer.get_remote_sender_id(), epoch, data, tick)
 
 
-func accept_input(peer: int, epoch: int, data: Array) -> void:
-	if epoch != game.epoch or not game.robots.has(peer) or game.state > Match.State.FIGHT:
+func accept_input(peer: int, epoch: int, data: Array, tick := 0) -> void:
+	if epoch != game.epoch or not game.robots.has(peer):
+		return
+	# The robots use it in our next tick. After the fight only the count still matters.
+	_leads[peer] = tick - (_tick + 1)
+	if game.state > Match.State.FIGHT:
 		return
 	if game.robots[peer].input.from_array(data):
 		_input_times[peer] = game.server_time
@@ -247,14 +258,9 @@ func accept_input(peer: int, epoch: int, data: Array) -> void:
 # --- Client ------------------------------------------------------------------
 
 func _send_input() -> void:
-	if game.local_robot == null or not game.local_robot.alive \
-			or not (game.state == Match.State.COUNTDOWN or game.state == Match.State.FIGHT):
-		return
-	var data := game.player.input.to_array()
-	# Button changes go out at once, the rest at half the tick rate.
-	if _tick % INPUT_TICKS == 0 or data[2] != _sent_buttons:
-		_sent_buttons = data[2]
-		_player_input.rpc_id(1, game.epoch, data)
+	var robot := game.local_robot
+	if robot != null and robot.alive and game.state != Match.State.LOADING:
+		_player_input.rpc_id(1, game.epoch, robot.prediction.tick, game.player.input.to_array())
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -296,7 +302,9 @@ func _closing() -> void:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", CHANNEL_SNAPSHOT)
-func _snapshot(epoch: int, time: float, clock: float, state: int, time_left: float, entries: Array) -> void:
+func _snapshot(epoch: int, time: float, clock: float, state: int, time_left: float,
+		answered_tick: int, entries: Array) -> void:
+	silence = 0.0
 	if epoch != game.epoch or game.closing:
 		return
 	game.server_time = time
@@ -308,10 +316,7 @@ func _snapshot(epoch: int, time: float, clock: float, state: int, time_left: flo
 		game.time_left = time_left
 	for entry: Array in entries:
 		if game.robots.has(entry[0]):
-			game.robots[entry[0]].apply_snapshot(entry[1], time)
-	# The player's own turrets follow the crosshair here, not its echo from the host.
-	if game.local_robot != null and game.local_robot.alive:
-		game.local_robot.input.aim = game.player.input.aim
+			game.robots[entry[0]].apply_snapshot(entry[1], time, answered_tick)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -336,11 +341,13 @@ func _lossy_events(epoch: int, events: Array) -> void:
 		var args: Array = event[1]
 		if LOSSY_EVENTS[event[0]] == &"hit":
 			args[3] += _lag(args[0])
+		else:
+			args[3] += _lag(args[0])
 		GameEvents.callv(&"emit_signal", [LOSSY_EVENTS[event[0]]] + args)
 
 
-## From where a robot was when the host last spoke of it to where its puppet still is, so that
-## sparks fly off its armour and not beside it.
+## From where a robot was when the host last spoke of it to where it is shown, which is a little
+## behind or, for the player's own, ahead. Keeps sparks on its armour and shots at its barrels.
 func _lag(id: int) -> Vector3:
 	var robot: Robot = game.robots.get(id)
 	if robot == null or robot._frames.is_empty():

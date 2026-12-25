@@ -79,6 +79,6 @@ func get_snapshot() -> Array:
 	return [global_transform, input.aim]
 
 
-func apply_snapshot(data: Array, _time: float) -> void:
+func apply_snapshot(data: Array, _time: float, _answered_tick := 0) -> void:
 	global_transform = data[0]
 	input.aim = data[1]

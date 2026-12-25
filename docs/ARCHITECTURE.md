@@ -33,6 +33,9 @@ Everything visible is built from code; there are no imported art files.
 
 The host simulates everything at 60 Hz. Clients send `RobotInput`, receive snapshots about 30 times
 a second, and show puppets a moment in the past. Single player is a host with no network.
+The robot a client drives is the exception: `RobotPrediction` simulates its driving on the client at
+once and eases it towards what the host reports for the same tick. Collisions with other robots,
+weapons and damage are still only the host's.
 Never trust client data: use `RobotBlueprint.from_dict` + `validate` and `RobotInput.from_array`.
 
 `GameEvents` separates simulation from presentation. Simulation emits on the server, `Match` repeats

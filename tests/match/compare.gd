@@ -42,7 +42,10 @@ func _init() -> void:
 			missed >= 0 and missed <= allowed)
 	_check("shots arrived %d of %d" % [client.events.get("shot", 0), host.events.get("shot", 0)],
 		client.events.get("shot", 0) >= host.events.get("shot", 0) * 0.8)
-	if not host.used_net_autoload:
+	if host.used_net_autoload:
+		_check("client was told while the host was silent, and only then",
+			client.get("early_notice") == false and client.get("noticed", false) and client.get("recovered", false))
+	else:
 		_check("late client saw the robot that was already dead", client.get("late_saw_dead", false))
 	print("%d failed" % _failed)
 	quit(1 if _failed > 0 else 0)

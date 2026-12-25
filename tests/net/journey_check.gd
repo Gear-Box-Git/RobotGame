@@ -4,6 +4,10 @@ extends RefCounted
 const CLIENTS: Array[String] = ["alice", "bob", "carol"]
 ## Puppets may be this far from where the robot really was at the moment they show, in metres.
 const NEAR := 0.35
+## The same for the player's own robot, which runs ahead of the news: usually, and in the middle of
+## a collision, which only the host can work out.
+const OWN_USUAL := 0.25
+const OWN_WORST := 1.6
 ## Share of cosmetic events that may get lost on a good line and on the bad one.
 const LOSSY_SHARE := {alice = 0.88, bob = 0.97, carol = 0.97}
 
@@ -56,6 +60,8 @@ func _smooth(role: String, guest: Dictionary) -> void:
 	# A blast can throw a robot harder than the two speeds around it explain.
 	_expect(guest.frames > 1000 and guest.jumps.size() <= guest.frames / 500, "%s: puppets move smoothly, %d jumps in %d frames, %d frames without news %s" % [
 		role, guest.jumps.size(), guest.frames, guest.starved, guest.jumps.slice(0, 5)])
+	_expect(guest.own_jumps.size() <= guest.frames / 500, "%s: the own robot moves smoothly, %d jumps %s" % [
+		role, guest.own_jumps.size(), guest.own_jumps.slice(0, 5)])
 
 
 ## Unless `whole`, the guest may miss the end, because it or the host left.
@@ -101,6 +107,7 @@ func _same_states(role: String, key: String, host: Dictionary, guest: Dictionary
 func _same_world(role: String, key: String, ticks: Array, samples: Array) -> void:
 	var compared := 0
 	var off := PackedFloat32Array()
+	var own_off := PackedFloat32Array()
 	var wrong: Dictionary[String, Array] = {parts = [], health = [], energy = [], shield = [], boost = []}
 	var boosts := 0
 	var shields := 0
@@ -127,9 +134,15 @@ func _same_world(role: String, key: String, ticks: Array, samples: Array) -> voi
 				wrong.parts.append(id)
 			if not theirs[6] or not ours[6]:
 				continue
-			var truth := _position_at(ticks, shown, sample[4], id)
+			var own: bool = not sample[7].is_empty() and sample[7][0] == id
+			var at := shown
+			if own:
+				at = _tick_at(ticks, sample[7][1])
+				if at < 0:
+					continue
+			var truth := _position_at(ticks, at, sample[7][1] if own else sample[4], id)
 			if truth.is_finite():
-				off.append(truth.distance_to(theirs[0]))
+				(own_off if own else off).append(truth.distance_to(theirs[0]))
 			var least := 0
 			for i in theirs[2].size():
 				if theirs[2][i] > 0 and ours[2][i] > 0:
@@ -142,7 +155,7 @@ func _same_world(role: String, key: String, ticks: Array, samples: Array) -> voi
 				wrong.energy.append([snappedf(theirs[3], 0.1), snappedf(ours[3], 0.1)])
 			if theirs[4] < minf(ours[4], after[4]) - 0.2 or theirs[4] > ours[4] + 0.2:
 				wrong.shield.append([snappedf(theirs[4], 0.1), snappedf(ours[4], 0.1)])
-			if theirs[5] != ours[5]:
+			if theirs[5] != (ticks[at][2].get(id, ours)[5] if own else ours[5]):
 				wrong.boost.append(id)
 			boosts += int(theirs[5])
 			shields += int(theirs[4] > 0.0)
@@ -158,6 +171,12 @@ func _same_world(role: String, key: String, ticks: Array, samples: Array) -> voi
 			role, key, what, compared - wrong[what].size(), compared, wrong[what].slice(0, 4)])
 	_lines.append("ok   %s %s: %d looks at burning thrusters, %d at shields" % [role, key, boosts, shields])
 	_expect(usual < NEAR, "%s %s: puppets are within %.2f m (95 %%), %.2f m at worst" % [role, key, usual, worst])
+	own_off.sort()
+	if not own_off.is_empty():
+		var usually := own_off[own_off.size() / 2]
+		var mostly := own_off[own_off.size() * 95 / 100]
+		_expect(usually < OWN_USUAL and mostly < OWN_WORST, "%s %s: the own robot is predicted within %.2f m (half), %.2f m (95 %%), %.2f m at worst, %d looks" % [
+			role, key, usually, mostly, own_off[-1], own_off.size()])
 	_expect(clock_error < 0.12, "%s %s: arena clock within %.3f s, hazards within %.2f m" % [role, key, clock_error, hazard_error])
 	_expect(time_error < 0.35, "%s %s: round clock within %.2f s" % [role, key, time_error])
 
