@@ -392,6 +392,17 @@ func test_hammer_and_flipper_strike_once_per_swing() -> void:
 	check_eq(_actions.count(&"flip"), 2)
 
 
+func test_hammer_breaks_through() -> void:
+	var attacker := _armed(&"hammer")
+	var target := _dummy([[&"block", Vector3i(0, 3, 0), 0], [&"block", Vector3i(0, 4, 0), 0]], Vector3(0, 0.4, -1.3))
+	target.parts[1].hp = 60.0
+	target.parts[2].hp = 60.0
+	# The dummy keeps its parts, so the same one is struck until the blow is spent.
+	attacker.input.secondary = true
+	await physics_frames(20)
+	_near(target.damage, _stats(&"hammer").damage, "nothing is wasted on a weak part")
+
+
 func test_flipper_launches_and_recoils() -> void:
 	var attacker := _armed(&"flipper")
 	var target := _dummy([], Vector3(0, 0.4, -1.3))
