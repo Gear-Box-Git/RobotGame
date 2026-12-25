@@ -21,7 +21,7 @@ const Models := preload("res://scripts/parts/models/part_models.gd")
 const Kit := preload("res://scripts/parts/models/part_mesh_kit.gd")
 const SURFACE := preload("res://scripts/parts/models/part_surface.gdshader")
 
-## Suggested full strike of an Arm, in radians.
+## Full strike of an Arm in radians, also on the node as the meta value "swing".
 const HAMMER_SWING := 2.2
 const FLIPPER_SWING := 1.2
 
@@ -66,6 +66,8 @@ static func build(id: StringName, colors: Array[Color], paint := 0) -> Node3D:
 		if piece.name in [&"Yaw", &"Spin", &"Arm"]:
 			# These are posed every rendered frame, not every physics tick.
 			node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		if piece.name == &"Arm":
+			node.set_meta(&"swing", HAMMER_SWING if id == &"hammer" else FLIPPER_SWING)
 		if piece.behaviour != null:
 			node.set_script(piece.behaviour)
 		(root if piece.parent < 0 else nodes[piece.parent]).add_child(node)
