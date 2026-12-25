@@ -14,6 +14,7 @@ var _sight_wait := 0.0
 var _hidden: Dictionary[int, bool] = {}
 var _alpha: Dictionary[int, float] = {}
 ## One per robot. The camera moves all the time, so these are moved and seldom drawn again.
+## Each hangs from a Node2D that does the moving, because turning a Control draws it again.
 var _marks: Dictionary[int, HudLayer] = {}
 ## When each mark's contents are due to be read again, on `_clock`.
 var _read_at: Dictionary[int, float] = {}
@@ -74,20 +75,28 @@ func _refresh() -> void:
 	var screen := Rect2(Vector2.ZERO, size)
 	for id: int in _marks:
 		if not hud.game.robots.has(id):
-			_marks[id].visible = false
+			_holder(_marks[id]).visible = false
 	for id: int in hud.game.robots:
 		if not _marks.has(id):
 			_marks[id] = _add_mark()
 		# Showing a hidden mark draws it again, so `visible` is set once, to the final value.
-		_marks[id].visible = _place(_marks[id], id, me, camera, screen)
+		_holder(_marks[id]).visible = _place(_marks[id], id, me, camera, screen)
 
 
 func _add_mark() -> HudLayer:
 	var mark := add_layer(_paint_mark)
 	mark.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	mark.size = REACH * 2.0
-	mark.pivot_offset = REACH
+	mark.position = -REACH
+	var holder := Node2D.new()
+	remove_child(mark)
+	holder.add_child(mark)
+	add_child(holder)
 	return mark
+
+
+static func _holder(mark: HudLayer) -> Node2D:
+	return mark.get_parent()
 
 
 ## Moves the mark to its robot. False when it has nothing to show.
@@ -110,9 +119,10 @@ func _place_tag(mark: HudLayer, id: int, robot: Robot, camera: Camera3D, middle:
 		return false
 	var at := camera.unproject_position(middle + Vector3.UP * 1.5)
 	at.y = maxf(at.y, 130.0)
-	mark.position = at.round() - REACH
-	mark.rotation = 0.0
-	mark.modulate.a = alpha * clampf(1.25 - camera.global_position.distance_to(middle) / 90.0, 0.45, 1.0)
+	var holder := _holder(mark)
+	holder.position = at.round()
+	holder.rotation = 0.0
+	holder.modulate.a = alpha * clampf(1.25 - camera.global_position.distance_to(middle) / 90.0, 0.45, 1.0)
 	if _is_due(mark, id, true):
 		mark.redraw_for([true, hud.color_of(id), hud.name_of(id), clampf(robot.health_fraction(), 0.0, 1.0),
 			clampf(robot.shield / robot.shield_max, 0.0, 1.0) if robot.shield_max > 0.0 else 0.0])
@@ -128,9 +138,10 @@ func _place_arrow(mark: HudLayer, id: int, camera: Camera3D, target: Vector3) ->
 	if direction.length() < 0.001:
 		direction = Vector2.DOWN
 	direction = direction.normalized()
-	mark.position = size * 0.5 + direction * Vector2(size.x * 0.36, size.y * 0.33) - REACH
-	mark.rotation = direction.angle()
-	mark.modulate.a = 1.0
+	var holder := _holder(mark)
+	holder.position = size * 0.5 + direction * Vector2(size.x * 0.36, size.y * 0.33)
+	holder.rotation = direction.angle()
+	holder.modulate.a = 1.0
 	if _is_due(mark, id, false):
 		mark.redraw_for([false, hud.color_of(id)])
 

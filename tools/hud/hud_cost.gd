@@ -52,8 +52,7 @@ func _play() -> void:
 	_hud = game.hud
 	for widget in _widgets():
 		widget.set_process(false)
-		for item: CanvasItem in [widget] + widget.get_children():
-			_count(widget, item)
+		_count(widget, widget)
 		widget.child_entered_tree.connect(func(item: Node) -> void: _count(widget, item))
 	set_process(true)
 	while _frames < int(_options.seconds) * 60 and game.state != Match.State.MATCH_END:
@@ -66,6 +65,8 @@ func _play() -> void:
 func _count(widget: HudWidget, item: Node) -> void:
 	(item as CanvasItem).draw.connect(func() -> void:
 		_drawn[_name_of(widget)] = _drawn.get(_name_of(widget), 0) + 1)
+	for child in item.get_children():
+		_count(widget, child)
 
 
 ## A brain in the player's seat, so that weapons, energy and speed all move.
