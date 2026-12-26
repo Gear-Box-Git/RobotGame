@@ -507,6 +507,9 @@ func _destroy(indices: PackedInt32Array, source_id: int) -> void:
 	kept.resize(parts.size())
 	for index in blueprint.connected_to_core(left, _links):
 		kept[index] = 1
+	# Without its last means to move or attack a robot is out: the core goes up with the rest.
+	if can_fight() and not _any_useful(kept):
+		kept.fill(0)
 	var lost := PackedInt32Array()
 	for part in parts:
 		if part.alive and kept[part.index] == 0:
@@ -524,6 +527,19 @@ func _destroy(indices: PackedInt32Array, source_id: int) -> void:
 		GameEvents.explosion.emit(pos, 3.0, &"robot")
 		GameEvents.robot_destroyed.emit(robot_id, killer, pos)
 		died.emit(killer)
+
+
+## True while something is left to drive, boost or attack with.
+func can_fight() -> bool:
+	return parts.any(func(part: PartState) -> bool: return part.alive and _is_useful(part))
+
+
+func _any_useful(kept: PackedByteArray) -> bool:
+	return parts.any(func(part: PartState) -> bool: return kept[part.index] == 1 and _is_useful(part))
+
+
+static func _is_useful(part: PartState) -> bool:
+	return part.def.category == PartDef.Category.MOBILITY or part.def.category == PartDef.Category.WEAPON
 
 
 func _remove(indices: PackedInt32Array, with_debris: bool) -> void:
