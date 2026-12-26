@@ -200,6 +200,46 @@ func test_core_death_happens_once_and_credits_the_attacker() -> void:
 	await physics_frames(5)
 
 
+func test_explodes_without_drive_and_weapons() -> void:
+	var bp := _car()
+	bp.parts.append(_part(&"saw", Vector3i(0, 3, 1)))
+	bp.parts.append(_part(&"thruster", Vector3i(0, 3, -1)))
+	var wheels := PackedInt32Array([3, 4, 5, 6])
+	var server := _spawn(bp)
+	var client := _spawn(bp, 1, false, Transform3D(Basis.IDENTITY, Vector3(9, 0, 9)))
+	client.apply_snapshot(server.get_snapshot(), 100.0)
+	server.destroy_parts(wheels)
+	check(server.alive, "a saw and a thruster are left")
+	server.apply_damage(10, 1000.0, 2, Vector3.ZERO)
+	check(server.alive and server.can_fight(), "a thruster still moves it")
+	server.apply_damage(11, 1000.0, 2, Vector3.ZERO)
+	check(not server.alive, "nothing left to fight with")
+	check_eq(_events[-1], ["dead", 1, 2], "the attacker gets the kill")
+	check_eq(_count("dead"), 1)
+	client.destroy_parts(_events[-2][2])
+	client.apply_snapshot(server.get_snapshot(), 100.1)
+	check(not client.alive, "clients see it too")
+
+	var armed := _spawn(bp, 3, true, Transform3D(Basis.IDENTITY, Vector3(-9, 0, 0)))
+	armed.destroy_parts(PackedInt32Array([3, 4, 5, 6, 11]))
+	check(armed.alive, "a weapon alone keeps it in")
+	# The saw goes because the frame under it does.
+	armed.apply_damage(2, 1000.0, 1, Vector3.ZERO)
+	check(not armed.alive, "cut off counts as lost")
+	await physics_frames(3)
+
+
+func test_unarmed_robot_explodes_with_its_last_wheel() -> void:
+	var robot := _spawn(_car())
+	robot.destroy_parts(PackedInt32Array([3, 4, 5]))
+	check(robot.alive, "one wheel left")
+	robot.destroy_parts(PackedInt32Array([6]))
+	check(not robot.alive, "no wheel left")
+	var plain := _spawn(RobotBlueprint.create_default(), 2, true, Transform3D(Basis.IDENTITY, Vector3(9, 0, 0)))
+	check(plain.alive and not plain.can_fight(), "built with neither, it lives until its core goes")
+	await physics_frames(3)
+
+
 func test_blame_expires() -> void:
 	var robot := _spawn(_car())
 	robot.apply_damage(1, 5.0, 7, Vector3.ZERO)

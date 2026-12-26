@@ -28,6 +28,8 @@ The game uses UDP port 24680, and 24681 to 24683 to find games.
 | Scores | Tab |
 | Show or hide the controls | H |
 
+A robot is out when its core is destroyed, or when it has lost everything it can drive and attack with: then it explodes.
+
 ### Playing over the internet
 
 The players' PCs connect directly to the host's PC, so the host should have the best connection. The host and each
