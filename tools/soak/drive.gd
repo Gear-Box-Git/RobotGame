@@ -13,6 +13,11 @@ const RAMPS: Dictionary[StringName, Array] = {
 	&"caldera": [[Vector3(23.5, 0, 23.5), Vector3(8, 0, 8)], [Vector3(9, 0, 9), Vector3(24, 0, 24)], [Vector3(0, 0, 21), Vector3(0, 0, 5)], [Vector3(32, 0, 0), Vector3(5, 0, 0)]],
 	&"thin_ice": [[Vector3(0, 0, 29), Vector3(0, 0, -29)], [Vector3(0, 0, -29), Vector3(0, 0, 29)]],
 	&"scrapyard": [[Vector3(11, 0, 15.5), Vector3(11, 0, -15.5)], [Vector3(-11, 0, -15.5), Vector3(-11, 0, 15.5)], [Vector3(16, 0, 25), Vector3(16, 0, 14)], [Vector3(0, 0, 11), Vector3(0, 0, 0)]],
+	&"pinball": [[Vector3(14, 0, 3), Vector3(-14, 0, 3)], [Vector3(-14, 0, 3), Vector3(14, 0, 3)], [Vector3(21, 0, 20), Vector3(21, 0, -20)]],
+	&"temple": [[Vector3(0, 0, 22), Vector3(0, 0, -22)], [Vector3(22, 0, 0), Vector3(8, 0, 0)], [Vector3(0, 0, -22), Vector3(0, 0, 22)]],
+	&"spillway": [[Vector3(-18.5, 0, 28), Vector3(-18.5, 0, -28)], [Vector3(20, 0, 0), Vector3(-20, 0, 0)], [Vector3(26, 0, 28), Vector3(26, 0, -28)], [Vector3(-36, 0, 0), Vector3(-34, 0, 22)]],
+	&"downtown": [[Vector3(-31, 0, 21.2), Vector3(-10, 0, 21.2)], [Vector3(-10, 0, 21.2), Vector3(-31, 0, 21.2)], [Vector3(31, 0, 50), Vector3(31, 0, 0)]],
+	&"highlands": [[Vector3(0, 0, 60), Vector3(0, 0, 2)], [Vector3(-2.9, 0, 4), Vector3(-14.7, 0, 20.2)], [Vector3(-27.6, 0, -23.1), Vector3(-39.5, 0, -18.7)], [Vector3(20, 0, -45), Vector3(20, 0, -26)]],
 }
 
 var _arena: Arena

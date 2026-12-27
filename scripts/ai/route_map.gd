@@ -27,8 +27,11 @@ const HEADROOM := 1.7
 ## Half widths of robots that get a network of their own; others use the next larger one.
 const SIZES: Array[float] = [1.0, 1.6, 2.3]
 const FAR := 6.0
-## Squares of two cells whose danger is looked up each tick.
+## Squares of two cells whose danger is looked up each tick, or more so that the whole map takes no longer than DANGER_TICKS.
 const DANGER_PER_TICK := 40
+const DANGER_TICKS := 50
+## Floors handled per tick while the distances to walls spread out.
+const SPREAD_PER_TICK := 1200
 const AROUND: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, -1)]
 
 var ready := false
@@ -56,6 +59,10 @@ var _drops := PackedByteArray()
 var _nets: Array[AStar3D] = []
 var _row := 0
 var _linked := 0
+var _edged := 0
+## Floors whose neighbours may be closer to a wall than known so far, and how many of them are done.
+var _edge: Array[int] = []
+var _spread := 0
 var _netted := 0
 ## Points in the nets so far. Those after the floors stand for jumps.
 var _extra := 0
@@ -119,7 +126,7 @@ func update() -> void:
 func finish() -> void:
 	while not ready:
 		_measure_some()
-	for i in ceili(float(_watched.size()) / DANGER_PER_TICK):
+	for i in DANGER_TICKS:
 		_watch_danger()
 
 
@@ -178,7 +185,12 @@ func next_point(from: Vector3, to: Vector3, half_width: float) -> Vector3:
 		return to
 	var start := _nearest_floor(from)
 	var goal := _nearest_floor(to)
-	if start < 0 or goal < 0 or is_straight(from, to, half_width):
+	if start < 0 or goal < 0:
+		return to
+	if floor_at(from) < 0:
+		# Pressed against something: back to where the map knows the ground first.
+		return _place(start)
+	if is_straight(from, to, half_width):
 		return to
 	var path := _net_for(half_width).get_id_path(start, goal, true)
 	if path.size() < 2:
@@ -311,8 +323,15 @@ func _measure_some() -> void:
 					if _heights[at] < INF:
 						_link(space, at, x, _linked)
 			_linked += 1
+		elif _edged < _depth:
+			_find_edges(_edged)
+			_edged += 1
+		elif _spread < _edge.size():
+			_spread_room()
+			return
 		elif _extra == 0:
-			_measure_room()
+			_edge.clear()
+			_spread = 0
 			_pick_watched()
 			_extra = _heights.size()
 			return
@@ -381,21 +400,23 @@ func _link(space: PhysicsDirectSpaceState3D, at: int, x: int, z: int) -> void:
 				_steep[at] = maxf(_steep[at], (_heights[other] - _heights[at]) / side.length())
 
 
-## Spreads the distance to the nearest wall or hole outwards from there.
-func _measure_room() -> void:
-	var edge: Array[int] = []
-	for at in _heights.size():
+func _find_edges(z: int) -> void:
+	for at in range(_column(0, z), _column(0, z) + _width * FLOORS):
 		if _heights[at] < INF and _links[at] | _drops[at] != 255:
 			_room[at] = CELL * 0.5
 			var cell := at / FLOORS
 			for side in AROUND:
 				if _holes.has(_column(cell % _width + side.x, cell / _width + side.y)):
 					_room[at] = CELL * 0.5 - EDGE_MARGIN
-			edge.append(at)
-	var next := 0
-	while next < edge.size():
-		var at := edge[next]
-		next += 1
+			_edge.append(at)
+
+
+## Spreads the distance to the nearest wall or hole outwards from there.
+func _spread_room() -> void:
+	var stop := mini(_spread + SPREAD_PER_TICK, _edge.size())
+	while _spread < stop:
+		var at := _edge[_spread]
+		_spread += 1
 		var cell := at / FLOORS
 		for direction in AROUND.size():
 			if _links[at] & (1 << direction) == 0:
@@ -404,7 +425,7 @@ func _measure_room() -> void:
 			var room := _room[at] + AROUND[direction].length() * CELL
 			if room < _room[other] - 0.01:
 				_room[other] = room
-				edge.append(other)
+				_edge.append(other)
 
 
 func _start_net(size: float) -> AStar3D:
@@ -459,7 +480,7 @@ func _weight(at: int, size: float) -> float:
 
 ## Hazards come and go, so the map keeps asking the arena about them.
 func _watch_danger() -> void:
-	for i in mini(DANGER_PER_TICK, _watched.size()):
+	for i in mini(maxi(DANGER_PER_TICK, ceili(float(_watched.size()) / DANGER_TICKS)), _watched.size()):
 		_next_watched = (_next_watched + 1) % _watched.size()
 		var at := _watched[_next_watched]
 		var danger := int(_arena.danger_at(_place(at)) > 0.5)
