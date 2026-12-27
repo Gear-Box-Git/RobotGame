@@ -5,7 +5,8 @@ Made with [Godot 4.7](https://godotengine.org).
 
 ## Play
 
-Start `RobotGame.exe`. No install is needed.
+Download the Windows zip from the [latest release](https://github.com/Gear-Box-Git/robotgame/releases/latest), unzip it and start
+`RobotGame.exe`. No install is needed.
 
 * **Play vs Bots** starts a match on your own.
 * **Garage** is where you build. Click a part, click the robot. Q and E turn the part.
@@ -64,3 +65,9 @@ Open the folder in Godot 4.7.2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) exp
 * `godot --headless --fixed-fps 60 --path . res://tools/soak/routes.tscn` sends bots across every arena and reports who does not get to the enemy.
 * `godot --headless --fixed-fps 60 --path . res://tools/hud/hud_cost.tscn` plays a bot match and prints what each piece of the HUD costs a frame.
 * `godot --headless --path . --export-release Windows` writes `build/RobotGame.exe`.
+
+### Release
+
+GitHub Actions tests every pull request and builds the game for Windows. To release, raise `config/version` in
+`project.godot` in a pull request. Once it is merged and the checks pass, Actions publishes that version under
+[Releases](https://github.com/Gear-Box-Git/robotgame/releases). Merges that keep the version do not release anything.

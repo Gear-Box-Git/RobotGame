@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A release must not be stopped halfway, so only runs for pull requests are replaced.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GODOT_VERSION: 4.7.2
@@ -82,3 +83,32 @@ jobs:
           Get-Content $log
           if ($game.ExitCode -ne 0) { throw "The game quit with code $($game.ExitCode)." }
           if (Select-String -Path $log -Pattern 'ERROR' -CaseSensitive -Quiet) { throw 'The game logged errors.' }
+
+  release:
+    name: Release
+    needs: [test, build, start]
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: RobotGame-windows
+          path: build
+      - name: Publish this version unless it is already out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)
+          test -n "$version"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "Version $version is already released. Raise config/version in project.godot to release again." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          zip -j "RobotGame-$version-windows.zip" build/RobotGame.exe
+          gh release create "v$version" "RobotGame-$version-windows.zip" \
+            --target "$GITHUB_SHA" --title "RobotGame $version" --generate-notes \
+            --notes "Download RobotGame-$version-windows.zip, unzip it and start RobotGame.exe. All players need the same version."
