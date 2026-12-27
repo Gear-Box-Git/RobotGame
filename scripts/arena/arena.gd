@@ -21,6 +21,16 @@ const ARENAS: Array[Dictionary] = [
 		script = "res://scripts/arena/thin_ice.gd"},
 	{id = &"scrapyard", name = "Scrapyard", description = "Conveyor belts feed a shredder, and the crane magnet picks up whoever stands below it.",
 		script = "res://scripts/arena/scrapyard.gd"},
+	{id = &"pinball", name = "Tilt Table", description = "A giant pinball table. Bumpers throw you about, and two flippers guard the bottom end.",
+		script = "res://scripts/arena/pinball.gd"},
+	{id = &"temple", name = "Lost Temple", description = "A jungle pyramid with ramps to the top. When the track lights up, the stone balls roll.",
+		script = "res://scripts/arena/temple.gd"},
+	{id = &"spillway", name = "Spillway", description = "Big. A canal below a dam. When the sirens howl, get up the banks before the flood comes.",
+		script = "res://scripts/arena/spillway.gd"},
+	{id = &"downtown", name = "Downtown", description = "Big. City blocks with a parking deck and a building site. Watch for the trams on the avenues.",
+		script = "res://scripts/arena/downtown.gd"},
+	{id = &"highlands", name = "Highlands", description = "Huge. Hills, a castle, a village and a wood in a thunderstorm. Lightning strikes inside the rings.",
+		script = "res://scripts/arena/highlands.gd"},
 ]
 
 ## Seconds since the round began. Match advances it on every machine.

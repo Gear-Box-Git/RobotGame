@@ -28,7 +28,7 @@ func _close(arena: Arena) -> void:
 
 
 func test_list_and_fallback() -> void:
-	check_eq(_ids(), [&"foundry", &"skydeck", &"quarry", &"neon", &"caldera", &"thin_ice", &"scrapyard"] as Array[StringName])
+	check_eq(_ids(), [&"foundry", &"skydeck", &"quarry", &"neon", &"caldera", &"thin_ice", &"scrapyard", &"pinball", &"temple", &"spillway", &"downtown", &"highlands"] as Array[StringName])
 	var fallback := Arena.create(&"no such place")
 	check_eq(fallback.id, &"foundry")
 	fallback.free()
@@ -217,14 +217,15 @@ func test_preview_camera_sees_the_middle() -> void:
 
 
 func test_rims_are_closed() -> void:
-	for id: StringName in [&"quarry", &"caldera", &"thin_ice", &"scrapyard"]:
+	for id: StringName in [&"quarry", &"caldera", &"thin_ice", &"scrapyard", &"pinball", &"temple", &"spillway", &"downtown", &"highlands"]:
 		var arena := await _open(id)
+		var reach := Vector2(arena.bounds().size.x, arena.bounds().size.z).length() * 0.5 + 8.0
 		var space := arena.get_world_3d().direct_space_state
 		for i in 90:
 			var dir := Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 90)
-			var ray := PhysicsRayQueryParameters3D.create(Vector3(0, 12, 0), Vector3(0, 12, 0) + dir * 60.0, Layers.WORLD)
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(0, 12, 0), Vector3(0, 12, 0) + dir * reach * 1.2, Layers.WORLD)
 			var hit := space.intersect_ray(ray)
-			check(not hit.is_empty() and (hit.position as Vector3).length() < 47.0, "%s is open towards %s" % [id, dir])
+			check(not hit.is_empty() and (hit.position as Vector3).length() < reach, "%s is open towards %s" % [id, dir])
 		await _close(arena)
 
 
@@ -315,7 +316,8 @@ func test_magnet_carries_robots_to_the_shredder() -> void:
 
 func test_hazards_hurt_whoever_stays() -> void:
 	for entry: Array in [[&"foundry", &"FloorSaw"], [&"foundry", &"Crusher"], [&"skydeck", &"Sweeper"], [&"quarry", &"BlastCharge"],
-			[&"caldera", &"LavaTide"], [&"scrapyard", &"Shredder"]]:
+			[&"caldera", &"LavaTide"], [&"scrapyard", &"Shredder"], [&"pinball", &"Bumper"], [&"pinball", &"FlipperArm"],
+			[&"temple", &"RollingStone"], [&"spillway", &"FlashFlood"], [&"downtown", &"Tram"], [&"highlands", &"Lightning"]]:
 		var arena := await _open(entry[0])
 		arena.simulate = true
 		var hazard: ArenaHazard = arena.hazards.filter(func(h: ArenaHazard) -> bool: return h.name == entry[1])[0]
@@ -326,6 +328,13 @@ func test_hazards_hurt_whoever_stays() -> void:
 			at = Vector3(0, 0, 9)
 		elif hazard is LavaTide:
 			at = Vector3(12, 0, 14)
+		elif hazard is Bumper:
+			at.z += (hazard as Bumper).radius + 1.2
+		elif hazard is FlipperArm:
+			at.z -= 2.0
+		elif hazard is RollingStone:
+			var stone := hazard as RollingStone
+			at = Vector3(0, 0, stone.track).rotated(Vector3.UP, stone.angle(0.0) + 0.7)
 		at.y = maxf(arena.call(&"height_at", at.x, at.z) if arena.has_method(&"height_at") else 0.0, 0.0)
 		var robot := Robot.create(Presets.all()[0], 1, "Dummy", true)
 		arena.add_child(robot)
@@ -339,6 +348,96 @@ func test_hazards_hurt_whoever_stays() -> void:
 				break
 		check(robot.health_fraction() < full, "%s does nothing" % entry[1])
 		await _close(arena)
+
+
+func test_some_arenas_are_big() -> void:
+	var sizes: Dictionary[StringName, float] = {}
+	for id in _ids():
+		var arena := Arena.create(id)
+		sizes[id] = arena.bounds().size.x
+		arena.free()
+	for id: StringName in [&"spillway", &"downtown", &"highlands"]:
+		check(sizes[id] > sizes[&"quarry"] * 1.5, "%s is %.0f m wide" % [id, sizes[id]])
+
+
+func test_highlands_surface_matches_collision() -> void:
+	var arena := await _open(&"highlands")
+	var worst := 0.0
+	var bare := 0
+	var start := arena.spawn_points()[0].origin
+	var ground: int = _down(arena, start + Vector3.UP * 20.0, 60.0).shape
+	for i in 300:
+		var at := Vector2(4.0 + i * 0.22, 0).rotated(i * 0.7)
+		var hit := _down(arena, Vector3(at.x, 30, at.y), 60.0)
+		var off := (hit.position as Vector3).y - (arena.call(&"height_at", at.x, at.y) as float)
+		# Anything else that is hit from above is a rock, a roof or a tree.
+		if hit.shape != ground and off > 0.0:
+			continue
+		bare += 1
+		worst = maxf(worst, absf(off))
+	check(worst < 0.03, "drawn ground is off by %.3f" % worst)
+	check(bare > 200, "only %d of 300 places were bare ground" % bare)
+	await _close(arena)
+
+
+func test_flood_sweeps_robots_down_the_canal_but_not_off_the_banks() -> void:
+	var arena := await _open(&"spillway")
+	arena.simulate = true
+	var flood := arena.hazards.filter(func(h: ArenaHazard) -> bool: return h is FlashFlood)[0] as FlashFlood
+	var wet := Robot.create(Presets.all()[0], 1, "Wet", true)
+	var dry := Robot.create(Presets.all()[0], 2, "Dry", true)
+	arena.add_child(wet)
+	arena.add_child(dry)
+	wet.place_on_ground(Transform3D(Basis.IDENTITY, Vector3(-40, 0, 0)))
+	dry.place_on_ground(arena.spawn_points()[0])
+	var stayed := dry.global_position
+	arena.clock = flood.offset + 1.0
+	check(arena.danger_at(Vector3(-40, 0, 0)) > 0.5, "the canal is dangerous once the sirens howl")
+	check(arena.way_out(Vector3(-40, 0, 5)).z > 0.9, "the way out is the nearer bank")
+	arena.clock = flood.offset + FlashFlood.WARN
+	for i in 360:
+		arena.clock += 1.0 / 60.0
+		await physics_frames(1)
+	check(wet.global_position.x > -10.0, "swept to %.0v" % wet.global_position)
+	check(dry.global_position.distance_to(stayed) < 0.5, "the promenade stays dry")
+	await _close(arena)
+
+
+func test_bumper_throws_robots_back() -> void:
+	var arena := await _open(&"pinball")
+	arena.simulate = true
+	var bumper := arena.hazards.filter(func(h: ArenaHazard) -> bool: return h is Bumper)[0] as Bumper
+	var robot := Robot.create(Presets.all()[0], 1, "Ball", true)
+	arena.add_child(robot)
+	robot.place_on_ground(Transform3D(Basis.IDENTITY, bumper.position + Vector3(0, 0, bumper.radius + 3.5)))
+	robot.linear_velocity = Vector3(0, 0, -9)
+	var fastest := 0.0
+	for i in 60:
+		await physics_frames(1)
+		fastest = maxf(fastest, robot.linear_velocity.z)
+	check(fastest > 6.0 and fastest < 14.0, "thrown back at %.1f m/s" % fastest)
+	await _close(arena)
+
+
+func test_tram_passes_only_when_announced() -> void:
+	var arena := Arena.create(&"downtown")
+	var middle := Vector3(0, 0, 30)
+	var trams := arena.hazards.filter(func(h: ArenaHazard) -> bool: return h is Tram)
+	check_eq(trams.size(), 2)
+	for tram: Tram in trams:
+		for second in 120:
+			tram.apply_clock(second * 0.5)
+			var inside: bool = absf(tram.place(second * 0.5)) < arena.bounds().end.x + tram.size.z * 0.5
+			check(not inside or tram.stage_at(second * 0.5) == ArenaHazard.Stage.ACTIVE, "a tram stands in the arena at %.1f s" % (second * 0.5))
+	arena.clock = 1.0
+	check(arena.danger_at(middle) < 0.3, "an idle line may be crossed")
+	# The trams must not meet on the crossing.
+	for tick in 60 * 60:
+		var close := trams.filter(func(tram: Tram) -> bool: return absf(tram.place(tick / 60.0)) < 12.0)
+		if close.size() > 1:
+			check(false, "both trams on the crossing at %.1f s" % (tick / 60.0))
+			break
+	arena.free()
 
 
 func test_bots_can_find_a_way_between_all_spawn_points() -> void:

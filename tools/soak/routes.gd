@@ -5,6 +5,9 @@ extends Node3D
 ##   godot --headless --fixed-fps 60 --path . res://tools/soak/routes.tscn -- [--arena=id] [--only=name] [--trips=6] [--seed=1]
 
 const PATIENCE := 25.0
+## Extra seconds for every metre beyond this distance, which only the large arenas have.
+const FAR := 60.0
+const SLOWEST := 5.0
 
 var _arena: Arena
 var _rng := RandomNumberGenerator.new()
@@ -65,7 +68,7 @@ func _place() -> Vector3:
 		var top := Vector3(_rng.randf_range(space.position.x, space.end.x), space.end.y, _rng.randf_range(space.position.z, space.end.z))
 		var ray := PhysicsRayQueryParameters3D.create(top, Vector3(top.x, -3.0, top.z), Layers.WORLD)
 		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-		if not hit.is_empty() and (hit.normal as Vector3).y > 0.98 and _arena.routes.room_at(hit.position) > 2.4 and _arena.danger_at(hit.position) < 0.1 and (hit.position as Vector3).y < 5.0:
+		if not hit.is_empty() and (hit.normal as Vector3).y > 0.98 and _arena.routes.room_at(hit.position) > 2.4 and _arena.danger_at(hit.position) < 0.1 and (hit.position as Vector3).y < (14.0 if _arena.id == &"highlands" else 5.0):
 			return hit.position
 	return Vector3.ZERO
 
@@ -89,7 +92,8 @@ func _trip(bp: RobotBlueprint, from: Vector3, to: Vector3, trace: bool) -> Dicti
 	var blocked := 0.0
 	var anchor := from
 	var still := 0.0
-	while time < PATIENCE and not arrived and robot.alive:
+	var patience := PATIENCE + maxf(from.distance_to(to) - FAR, 0.0) / SLOWEST
+	while time < patience and not arrived and robot.alive:
 		time += 1.0 / 60.0
 		# Nobody gets hurt here.
 		robot.shield = robot.shield_max

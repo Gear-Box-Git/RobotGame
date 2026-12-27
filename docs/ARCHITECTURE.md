@@ -66,7 +66,7 @@ are strict there is no direct way; that would take a relay server, which the gam
 
 ## Arenas
 
-Seven arenas are listed in `Arena.ARENAS`. To add one, extend `Arena`, build it with `ArenaKit` (and `ArenaTerrain`
+Twelve arenas are listed in `Arena.ARENAS`. To add one, extend `Arena`, build it with `ArenaKit` (and `ArenaTerrain`
 for hilly ground) and add its line to that list; the lobby, tests and soak tool pick it up. Give it ramps in
 `tools/soak/drive.gd` too. A hazard's pose and stage depend only on the clock, so nothing about it is sent over the
 network. `danger()` tells bots where not to be, and `way_out()` leads them away from hazards too large to see the end of.
@@ -74,7 +74,7 @@ network. `danger()` tells bots where not to be, and `way_out()` leads them away 
 ## How bots find their way
 
 `Arena.routes` is a `RouteMap`: a grid of where robots can drive, measured from the collision shapes a few rows per tick
-before the fight starts, so new arenas need nothing extra. A hazard that is part of the floor must set `is_floor`. `BotBrain._next_point` asks it
+before the fight starts (the largest arena takes about four seconds), so new arenas need nothing extra. A hazard that is part of the floor must set `is_floor`. `BotBrain._next_point` asks it
 for the next corner on the way to the goal, and `BotBrain._safest` picks the exact direction from what is close by.
 A bot that gets stuck reports the spot, and all bots avoid it for ten seconds.
 
