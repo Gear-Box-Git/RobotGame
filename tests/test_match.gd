@@ -349,3 +349,40 @@ func test_works_with_the_real_robot() -> void:
 	check_eq(game.scores[1].kills, 1)
 	check_eq(game.scores[1].damage, 0.0)
 	await _close()
+
+
+func test_secondary_zooms_only_with_railguns_alone() -> void:
+	_start(1)
+	Match.robot_factory = Robot.create
+	await _open()
+	var camera := game.player.camera
+	var own := game.local_robot
+	check(own.parts.any(func(p: Robot.PartState) -> bool: return p.def.category == PartDef.Category.WEAPON), "armed")
+	game.player.paused = false
+	Input.action_press(&"fire_secondary")
+	await _settle()
+	check(not camera.scoped and is_equal_approx(camera.magnification(), 1.0), "other weapons keep their button")
+	for part in own.parts:
+		if part.def.category == PartDef.Category.WEAPON:
+			part.def = PartCatalog.get_def(&"railgun")
+	var yaw := camera.yaw
+	camera.look(Vector2(100, 0))
+	var turned := angle_difference(yaw, camera.yaw)
+	await _settle()
+	check(camera.scoped and absf(camera.fov - OrbitCamera.SCOPE_FOV) < 0.01, "zoomed, not at %s" % camera.fov)
+	yaw = camera.yaw
+	camera.look(Vector2(100, 0))
+	check(absf(angle_difference(yaw, camera.yaw)) < absf(turned) * 0.5, "the mouse turns it more slowly")
+	var ahead := camera.global_position - camera.global_basis.z * 20.0
+	check(camera.from_crosshair(ahead).length() < 0.02, "the crosshair is the centre")
+	game.player.paused = true
+	check(not game.player._wants_scope(), "a menu lets go of it")
+	game.hud.close_menu()
+	Input.action_release(&"fire_secondary")
+	await _close()
+
+
+func _settle() -> void:
+	await get_tree().process_frame
+	for i in 10:
+		game.player.camera.update(0.05)

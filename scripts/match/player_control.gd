@@ -99,6 +99,7 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	_follow_mouse_mode()
 	_update_spectating(delta)
+	camera.scoped = _wants_scope()
 	camera.update(delta)
 	var robot := game.local_robot
 	if robot != null and robot.alive:
@@ -133,6 +134,12 @@ func _read_controls() -> void:
 	var robot := game.local_robot
 	if robot != null and game.state <= Match.State.FIGHT:
 		robot.input.from_array(input.to_array())
+
+
+func _wants_scope() -> bool:
+	var robot := game.local_robot
+	return not paused and _in_play() and Input.is_action_pressed(&"fire_secondary") \
+		and robot != null and robot.alive and WeaponSystem.can_zoom(robot)
 
 
 # --- Spectating --------------------------------------------------------------

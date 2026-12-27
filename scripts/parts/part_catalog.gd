@@ -116,9 +116,10 @@ static func _ensure() -> void:
 	_add(&"rocket_pod", "Rocket Pod", C.WEAPON, 32, 85, 110, "Seeks a little. Secondary fire.",
 		{kind = &"projectile", trigger = &"secondary", fx = &"rocket", damage = 36.0, interval = 1.1,
 		spread = 1.5, speed = 30.0, gravity = 0.0, radius = 2.6, energy = 20.0, impulse = 500.0, homing = 1.4})
-	_add(&"railgun", "Railgun", C.WEAPON, 52, 95, 150, "One slug that punches through everything in line.",
+	_add(&"railgun", "Railgun", C.WEAPON, 52, 95, 150, "Punches through everything in line. Secondary zooms if it is your only weapon.",
 		{kind = &"hitscan", trigger = &"primary", fx = &"rail", damage = 165.0, interval = 2.2,
-		spread = 0.0, pellets = 1, range = 120.0, energy = 30.0, impulse = 600.0, pierce = 5, turn = 110.0})
+		spread = 0.0, pellets = 1, range = 120.0, energy = 30.0, impulse = 600.0, pierce = 5, turn = 110.0,
+		scope = true})
 	_add(&"plasma", "Plasma Repeater", C.WEAPON, 26, 80, 90, "Slow bolts that splash. Lead your target.",
 		{kind = &"projectile", trigger = &"primary", fx = &"plasma", damage = 19.0, interval = 0.35,
 		spread = 1.0, speed = 42.0, gravity = 0.0, radius = 1.2, energy = 4.5, impulse = 60.0, homing = 0.0})
