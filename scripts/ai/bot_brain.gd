@@ -25,7 +25,7 @@ const LOB_DISTANCE := 12.0
 const GRUDGE_SECONDS := 6.0
 const WEAPON_REFRESH := 0.25
 ## Speed for a sharp turn next to a wall or an edge, m/s.
-const CORNER_SPEED := 6.0
+const CORNER_SPEED := 5.0
 
 var robot: Robot
 var difficulty := Difficulty.NORMAL
@@ -545,7 +545,7 @@ func _safest(here: Vector3, want: Vector3) -> Vector3:
 	var push := _edge_push * 1.2
 	if _corner != Vector3.ZERO and _time >= _escape_until:
 		# The map keeps this way clear of edges, and what lies behind the corner does not matter.
-		push = _edge_push * 0.4
+		push = _edge_push * 0.6
 		look = clampf(here.distance_to(_corner) + 0.5, near + 0.5, look)
 		wall_look = minf(wall_look, look)
 	var best := wish

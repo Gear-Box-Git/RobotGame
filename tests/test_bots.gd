@@ -209,7 +209,9 @@ func test_drives_around_a_pole_and_out_of_a_dead_end() -> void:
 				for wall: AABB in walls:
 					var flat := Vector3(robot.position.x, wall.get_center().y, robot.position.z)
 					nearest = minf(nearest, flat.distance_to(flat.clamp(wall.position, wall.end)))
-				arrived = arrived or (brain._sight and robot.position.distance_to(enemy.position) < maxf(brain._preferred_range * 1.4, 4.0))
+				if brain._sight and robot.position.distance_to(enemy.position) < maxf(brain._preferred_range * 1.4, 4.0):
+					arrived = true
+					break
 			check(arrived, "%s ended at %.1v behind %d walls" % [robot_name, robot.position, walls.size()])
 			check(nearest > 0.9, "%s came within %.1f m of one of %d walls" % [robot_name, nearest, walls.size()])
 			robot.free()

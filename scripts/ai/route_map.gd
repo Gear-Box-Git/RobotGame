@@ -16,6 +16,8 @@ const EASY_CLIMB := 0.5
 ## How far around a snag to stay away, and for how many ticks.
 const SNAG_SIZE := 1.6
 const SNAG_TICKS := 600
+## Extra room to keep from a drop into nothing: scraping along a wall is harmless, sliding off is not.
+const EDGE_MARGIN := 0.7
 ## Deepest ledge worth jumping off, and how much farther it may drive to avoid that, roughly in metres.
 const DROP := 2.6
 const DROP_COST := 10.0
@@ -39,7 +41,9 @@ var _top := 0.0
 var _bottom := 0.0
 ## Height of each floor, INF where there is none that a robot fits on.
 var _heights := PackedFloat32Array()
-## Metres to the nearest wall or hole, at most FAR.
+## Columns without any ground at all.
+var _holes: Dictionary[int, bool] = {}
+## Metres to the nearest wall or hole, at most FAR. Less by EDGE_MARGIN for holes.
 var _room := PackedFloat32Array()
 var _danger := PackedByteArray()
 ## Steepest way up from here, rise per metre.
@@ -66,7 +70,8 @@ var _fit := PhysicsShapeQueryParameters3D.new()
 func _init(arena: Arena) -> void:
 	_arena = arena
 	var space := arena.bounds()
-	_origin = space.position
+	# Off the whole metres, where blocks meet: a ray that runs down a seam misses both.
+	_origin = space.position + Vector3(0.137, 0.0, 0.083)
 	_width = ceili(space.size.x / CELL) + 1
 	_depth = ceili(space.size.z / CELL) + 1
 	_top = space.end.y
@@ -306,9 +311,13 @@ func _measure_some() -> void:
 					if _heights[at] < INF:
 						_link(space, at, x, _linked)
 			_linked += 1
-		elif _nets.is_empty():
+		elif _extra == 0:
 			_measure_room()
-			_start_nets()
+			_pick_watched()
+			_extra = _heights.size()
+			return
+		elif _nets.size() < SIZES.size():
+			_nets.append(_start_net(SIZES[_nets.size()]))
 			return
 		elif _netted < _depth:
 			_connect_row(_netted)
@@ -326,6 +335,8 @@ func _measure_column(space: PhysicsDirectSpaceState3D, x: int, z: int) -> void:
 		_ray.from = from
 		_ray.to = Vector3(from.x, _bottom, from.z)
 		var hit := space.intersect_ray(_ray)
+		if hit.is_empty() and attempt == 0:
+			_holes[at] = true
 		if hit.is_empty() or at == end:
 			return
 		var ground: Vector3 = hit.position
@@ -376,6 +387,10 @@ func _measure_room() -> void:
 	for at in _heights.size():
 		if _heights[at] < INF and _links[at] | _drops[at] != 255:
 			_room[at] = CELL * 0.5
+			var cell := at / FLOORS
+			for side in AROUND:
+				if _holes.has(_column(cell % _width + side.x, cell / _width + side.y)):
+					_room[at] = CELL * 0.5 - EDGE_MARGIN
 			edge.append(at)
 	var next := 0
 	while next < edge.size():
@@ -392,15 +407,16 @@ func _measure_room() -> void:
 				edge.append(other)
 
 
-func _start_nets() -> void:
-	_extra = _heights.size()
-	for size in SIZES:
-		var net := AStar3D.new()
-		net.reserve_space(_width * _depth)
-		for at in _heights.size():
-			if _heights[at] < INF:
-				net.add_point(at, _place(at), _weight(at, size))
-		_nets.append(net)
+func _start_net(size: float) -> AStar3D:
+	var net := AStar3D.new()
+	net.reserve_space(_width * _depth)
+	for at in _heights.size():
+		if _heights[at] < INF:
+			net.add_point(at, _place(at), _weight(at, size))
+	return net
+
+
+func _pick_watched() -> void:
 	for z in range(0, _depth, 2):
 		for x in range(0, _width, 2):
 			for level in FLOORS:
