@@ -58,9 +58,14 @@ static func rows(robot: Robot) -> Array[Array]:
 		[[key_name(&"forward"), key_name(&"left"), key_name(&"back"), key_name(&"right")], "Drive"],
 		[["MOUSE"], "Aim"],
 	]
+	var zoom := WeaponSystem.can_zoom(robot)
 	for trigger: StringName in names:
+		if zoom and trigger == &"secondary":
+			continue # Those are gone, and their button zooms now.
 		out.append([[key_name(&"fire_primary" if trigger == &"primary" else &"fire_secondary")],
 			names[trigger][0] if names[trigger].size() == 1 else "%s +%d" % [names[trigger][0], names[trigger].size() - 1]])
+	if zoom:
+		out.append([[key_name(&"fire_secondary")], "Zoom"])
 	if boost:
 		out.append([[key_name(&"boost")], "Boost"])
 	out.append([[key_name(&"self_right")], "Flip back upright"])
@@ -69,7 +74,7 @@ static func rows(robot: Robot) -> Array[Array]:
 
 func _refresh() -> void:
 	var robot := hud.local_robot() if _shown > 0.0 else null
-	redraw_for([_shown, robot.get_instance_id()] if robot != null else [])
+	redraw_for([_shown, robot.get_instance_id(), WeaponSystem.can_zoom(robot)] if robot != null else [])
 
 
 func _draw() -> void:

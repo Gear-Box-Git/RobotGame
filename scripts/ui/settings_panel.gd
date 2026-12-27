@@ -11,7 +11,7 @@ const ACTION_NAMES := {
 	&"left": "Turn left",
 	&"right": "Turn right",
 	&"fire_primary": "Fire primary weapons",
-	&"fire_secondary": "Fire secondary weapons",
+	&"fire_secondary": "Secondary weapons, or zoom",
 	&"boost": "Boost thrusters",
 	&"self_right": "Flip back upright",
 	&"scoreboard": "Show scoreboard (hold)",

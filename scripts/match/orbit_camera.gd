@@ -10,6 +10,9 @@ const ZOOM_MIN := 3.5
 const ZOOM_MAX := 16.0
 const PROBE_RADIUS := 0.25
 const BASE_FOV := 70.0
+## Looking through a scope, about three times closer, and the seconds it takes to get there.
+const SCOPE_FOV := 24.0
+const SCOPE_TIME := 0.12
 const AIM_RANGE := 300.0
 const SHAKE_DECAY := 1.6
 ## With a wall right behind the robot the camera looks over it from above instead of
@@ -24,6 +27,8 @@ var pitch := START_PITCH
 var zoom := 7.0
 ## Radians per second of turning by itself, for overviews.
 var drift := 0.0
+## Zooms in without moving the camera, so that the crosshair stays on the same spot.
+var scoped := false
 
 var _pivot := Vector3(0, 2, 0)
 var _pivot_speed := 0.0
@@ -32,6 +37,7 @@ var _distance := 7.0
 ## How far a wall has pushed the camera in: 0 not at all, 1 onto the robot.
 var _squeeze := 0.0
 var _size := 1.0
+var _scope := 0.0
 var _noise_time := 0.0
 var _noise := FastNoiseLite.new()
 var _probe := SphereShape3D.new()
@@ -67,7 +73,7 @@ func attach(robot: Robot, keep_view := false) -> void:
 
 
 func look(pixels: Vector2) -> void:
-	var speed := RADIANS_PER_PIXEL * float(Settings.value("mouse_sensitivity"))
+	var speed := RADIANS_PER_PIXEL * float(Settings.value("mouse_sensitivity")) / magnification()
 	yaw = wrapf(yaw - pixels.x * speed, -PI, PI)
 	var vertical := pixels.y if not Settings.value("invert_y") else -pixels.y
 	pitch = clampf(pitch - vertical * speed, PITCH_MIN, PITCH_MAX)
@@ -75,6 +81,21 @@ func look(pixels: Vector2) -> void:
 
 func zoom_by(steps: float) -> void:
 	zoom = clampf(zoom * pow(1.12, steps), ZOOM_MIN, ZOOM_MAX)
+
+
+## How much larger things look than without a scope.
+func magnification() -> float:
+	return maxf(tan(deg_to_rad(BASE_FOV * 0.5)) / tan(deg_to_rad(fov * 0.5)), 1.0)
+
+
+## Where a world position is on the screen, from the centre, in halves of the screen's height with
+## y down. Without shake, like the crosshair. Positions behind the camera are far off to their side.
+func from_crosshair(pos: Vector3) -> Vector2:
+	var local := _steady.affine_inverse() * pos
+	var flat := Vector2(local.x, -local.y)
+	if local.z > -0.05:
+		return flat.normalized() * 100.0
+	return flat / (-local.z * tan(deg_to_rad(fov * 0.5)))
 
 
 ## What the crosshair rests on. Starts level with the robot, so nothing between it and
@@ -117,7 +138,9 @@ func update(delta: float) -> void:
 	if delta > 0.0:
 		var speed := minf(old_pivot.distance_to(_pivot) / delta, 40.0)
 		_pivot_speed = lerpf(_pivot_speed, speed, 1.0 - exp(-3.0 * delta))
-	fov = BASE_FOV + maxf(clampf(_pivot_speed - 8.0, 0.0, 16.0) * 0.6, SQUEEZED_FOV * _squeeze)
+	_scope = move_toward(_scope, 1.0 if scoped else 0.0, delta / SCOPE_TIME)
+	var wide := BASE_FOV + maxf(clampf(_pivot_speed - 8.0, 0.0, 16.0) * 0.6, SQUEEZED_FOV * _squeeze)
+	fov = lerpf(wide, SCOPE_FOV, smoothstep(0.0, 1.0, _scope))
 	global_transform = _steady * _shake(delta)
 
 
@@ -147,7 +170,7 @@ func _shake(delta: float) -> Transform3D:
 		return Transform3D.IDENTITY
 	_noise_time += delta * 22.0
 	# Squared, so that small hits barely show and big ones do.
-	var amount := strength * strength
+	var amount := strength * strength / magnification()
 	var angles := Vector3(_noise.get_noise_2d(_noise_time, 0.0), _noise.get_noise_2d(_noise_time, 50.0),
 		_noise.get_noise_2d(_noise_time, 100.0)) * amount
 	return Transform3D(Basis.from_euler(angles * Vector3(0.07, 0.07, 0.1)),

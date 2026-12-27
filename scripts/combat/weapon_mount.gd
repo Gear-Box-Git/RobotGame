@@ -136,12 +136,17 @@ static func _origin_in(node: Node3D, ancestor: Node3D) -> Vector3:
 
 ## Part-space point the barrel swings around. Always inside the weapon's own cell, so rays
 ## from here cannot start on the far side of something the barrel is poking through.
-func pivot() -> Vector3:
-	return _yaw_origin + Basis(Vector3.UP, turret.yaw) * _pitch_origin
+func pivot(at := turret) -> Vector3:
+	return _yaw_origin + Basis(Vector3.UP, at.yaw) * _pitch_origin
 
 
-func muzzle() -> Vector3:
-	return pivot() + turret.basis() * _muzzle_offset
+func muzzle(at := turret) -> Vector3:
+	return pivot(at) + at.basis() * _muzzle_offset
+
+
+## The angles the barrel is drawn with. The only ones that exist on clients.
+func drawn_turret() -> Turret:
+	return _visual_turret
 
 
 func energy_ready(available: float) -> float:

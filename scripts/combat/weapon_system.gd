@@ -35,8 +35,13 @@ const PIERCE_DEPTH := 6.0
 const RAM_MIN_SPEED := 2.5
 const RAM_MAX_SPEED := 25.0
 const RAM_COOLDOWN := 0.5
+## Something this much nearer than the aim point is in the way of the shot.
+const COVER_MARGIN := 0.5
 ## Widest melee reach from the robot's own bounds, including the ram's look-ahead.
 const MELEE_MARGIN := 2.6
+
+## What pulling the trigger would do: hit the aim point, hit something else, or nothing at all.
+enum Sight { ON_AIM, OFF_AIM, NO_SHOT }
 
 ## Weapon systems of every robot in the tree, on server and clients.
 static var active: Array[WeaponSystem] = []
@@ -191,6 +196,55 @@ func readiness() -> Dictionary[int, float]:
 	return out
 
 
+## True while every weapon the robot has left has a scope, which frees the secondary trigger for zooming.
+static func can_zoom(owner_robot: Robot) -> bool:
+	var scopes := 0
+	for part in owner_robot.parts:
+		if part.alive and part.def.category == PartDef.Category.WEAPON:
+			if not part.def.stats.get("scope", false):
+				return false
+			scopes += 1
+	return scopes > 0
+
+
+## Where every living gun with a scope points now, as opposed to where the player aims:
+## [{pos: Vector3, state: Sight}]. Works on every machine.
+func sights() -> Array[Dictionary]:
+	_setup()
+	var out: Array[Dictionary] = []
+	for mount in _mounts:
+		if mount.part.alive and mount.stats.get("scope", false):
+			out.append(_sight(mount))
+	return out
+
+
+func _sight(mount: WeaponMount) -> Dictionary:
+	var barrel := mount.drawn_turret()
+	var pose := robot.get_global_transform_interpolated() * mount.rest
+	var from := pose * mount.pivot(barrel)
+	var reach: float = mount.stats.range
+	var distance := from.distance_to(robot.input.aim)
+	var wanted := _wanted_direction(mount, from)
+	var direction := (pose.basis * barrel.forward()).normalized()
+	# The same rules as in _tick_gun. A step of 0 only asks what the mount can reach.
+	var local := (wanted * pose.basis).normalized()
+	var reachable := barrel.track(local, 0.0)
+	var limited := local.angle_to(reachable)
+	var state := Sight.OFF_AIM
+	if limited > LIMIT_SLACK or _is_self_blocked(mount, barrel):
+		state = Sight.NO_SHOT
+	elif limited < 0.01 and barrel.forward().angle_to(reachable) <= ALIGNED and distance <= reach:
+		state = Sight.ON_AIM
+	_ray.from = from
+	_ray.to = from + (wanted * distance if state == Sight.ON_AIM else direction * reach)
+	var hit := robot.get_world_3d().direct_space_state.intersect_ray(_ray)
+	if state != Sight.ON_AIM:
+		return {pos = hit.position if hit else _ray.to, state = state}
+	if hit and from.distance_to(hit.position) < distance - COVER_MARGIN:
+		return {pos = hit.position, state = Sight.OFF_AIM}
+	return {pos = from + direction * distance, state = state}
+
+
 # The parts exist only after Robot.create() has finished, hence the late start.
 func _setup() -> void:
 	if _is_setup:
@@ -273,9 +327,9 @@ func _wanted_direction(mount: WeaponMount, from: Vector3) -> Vector3:
 
 
 ## True when one of the robot's own living parts is in front of the barrel.
-func _is_self_blocked(mount: WeaponMount) -> bool:
-	var from := mount.rest * mount.pivot()
-	var to := mount.rest * (mount.muzzle() + mount.turret.forward() * SELF_BLOCK_DISTANCE)
+func _is_self_blocked(mount: WeaponMount, barrel := mount.turret) -> bool:
+	var from := mount.rest * mount.pivot(barrel)
+	var to := mount.rest * (mount.muzzle(barrel) + barrel.forward() * SELF_BLOCK_DISTANCE)
 	for part in robot.parts:
 		if part.alive and part.index != mount.index \
 				and _boxes[part.index].grow(-0.04).intersects_segment(from, to) != null:
