@@ -1,11 +1,14 @@
 class_name HudReticle
 extends HudWidget
-## Crosshair, hit and kill markers, damage dealt, and where damage comes from.
+## Crosshair, where a railgun really points, hit and kill markers, damage dealt, and where damage comes from.
 
 const HIT_TIME := 0.28
 const KILL_TIME := 1.6
 const TALLY_TIME := 1.4
 const SOURCE_TIME := 1.6
+const SIGHT_RADIUS := 27.0
+## Sights further from the centre than this, in halves of the screen's height, wait there.
+const SIGHT_LIMIT := 0.84
 
 var _hit_age := 9.0
 var _hit_power := 0.0
@@ -19,10 +22,12 @@ var _hurt := 0.0
 ## [{pos: Vector3, id: int, age: float, power: float}]
 var _sources: Array[Dictionary] = []
 var _crosshair: HudLayer
+var _sights: HudLayer
 
 
 func _ready() -> void:
 	_crosshair = add_layer(_paint_crosshair, true)
+	_sights = add_layer(_paint_sights, true)
 	GameEvents.hit.connect(_on_hit)
 	GameEvents.robot_destroyed.connect(_on_robot_destroyed)
 	GameEvents.parts_destroyed.connect(_on_parts_destroyed)
@@ -53,6 +58,7 @@ func _refresh() -> void:
 	var robot := hud.local_robot()
 	var fighting := robot != null and robot.alive and hud.state() == Match.State.FIGHT
 	_crosshair.redraw_for([robot.controls_enabled] if fighting else [])
+	_sights.redraw_for(_find_sights(robot) if fighting else [])
 	var moving := _hit_age < HIT_TIME or _kill_age < KILL_TIME or _parts_age < TALLY_TIME \
 		or _tally_age < TALLY_TIME or (fighting and not _sources.is_empty()) or _edge_strength(robot) > 0.01
 	# Everything but the crosshair moves or fades all the time it is on screen.
@@ -138,6 +144,31 @@ func _paint_crosshair(on: HudLayer) -> void:
 		for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN]:
 			on.draw_line(center + direction * (11.0 - extra), center + direction * (21.0 + extra), tint, thick)
 		on.draw_circle(center, 3.2 if pass_index == 0 else 2.0, tint if pass_index == 0 else UiTheme.ACCENT)
+
+
+## [[offset from the centre in whole pixels, WeaponSystem.Sight]] for every gun that has a sight.
+func _find_sights(robot: Robot) -> Array:
+	var camera := get_viewport().get_camera_3d() as OrbitCamera
+	if camera == null or not is_instance_valid(robot.weapons):
+		return []
+	return robot.weapons.sights().map(func(sight: Dictionary) -> Array:
+		var offset := camera.from_crosshair(sight.pos).limit_length(SIGHT_LIMIT)
+		return [(offset * size.y * 0.5).round(), sight.state])
+
+
+func _paint_sights(on: HudLayer) -> void:
+	var center := (size * 0.5).round()
+	for sight: Array in on.look:
+		var at: Vector2 = center + sight[0]
+		var color: Color = {WeaponSystem.Sight.ON_AIM: UiTheme.GOOD, WeaponSystem.Sight.OFF_AIM: UiTheme.TEXT,
+			WeaponSystem.Sight.NO_SHOT: UiTheme.BAD}[sight[1]]
+		on.draw_arc(at, SIGHT_RADIUS, 0.0, TAU, 48, Color(0, 0, 0, 0.55), 5.0, true)
+		on.draw_arc(at, SIGHT_RADIUS, 0.0, TAU, 48, color, 2.5, true)
+		if sight[1] == WeaponSystem.Sight.NO_SHOT:
+			# Not by colour alone.
+			var slash := Vector2.from_angle(-PI / 4.0) * SIGHT_RADIUS
+			on.draw_line(at - slash, at + slash, Color(0, 0, 0, 0.55), 5.0, true)
+			on.draw_line(at - slash, at + slash, color, 2.5, true)
 
 
 func _draw_cross(center: Vector2, inner: float, length: float, thick: float, color: Color) -> void:

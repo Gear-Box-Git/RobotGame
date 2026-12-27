@@ -674,3 +674,43 @@ func test_hammer_reaches_below_its_mount() -> void:
 	attacker.input.secondary = true
 	await physics_frames(20)
 	_near(target.damage, _stats(&"hammer").damage, "a low robot is hit")
+
+
+func test_sight_shows_where_the_barrel_points() -> void:
+	var shooter := _armed(&"railgun")
+	var aim := Vector3(-20, 1.5, -1)
+	shooter.input.aim = aim
+	await physics_frames(2)
+	var system := shooter.weapons
+	var turret := system._mounts[0].drawn_turret()
+	turret.yaw = 0.0
+	turret.pitch = 0.0
+	var sight := system.sights()[0]
+	check_eq(sight.state, WeaponSystem.Sight.OFF_AIM, "still turning")
+	check(sight.pos.z < -100.0 and absf(sight.pos.x) < 1.0, "straight ahead, not at %s" % sight.pos)
+	system.visual_tick(2.0)
+	sight = system.sights()[0]
+	check_eq(sight.state, WeaponSystem.Sight.ON_AIM, "caught up")
+	check(sight.pos.distance_to(aim) < 0.05, "on the aim point, not at %s" % sight.pos)
+	shooter.input.aim = Vector3(0, -20, -3)
+	system.visual_tick(2.0)
+	check_eq(system.sights()[0].state, WeaponSystem.Sight.NO_SHOT, "cannot point down that far")
+	_wall(-8.0, 1.0)
+	await physics_frames(2)
+	shooter.input.aim = Vector3(0, 1.5, -30)
+	system.visual_tick(2.0)
+	sight = system.sights()[0]
+	check_eq(sight.state, WeaponSystem.Sight.OFF_AIM, "cover in the way")
+	_near(sight.pos.z, -7.5, "on the cover", 0.05)
+	shooter.parts[1].alive = false
+	check_eq(system.sights().size(), 0, "gone with the gun")
+
+
+func test_only_railguns_may_zoom() -> void:
+	check(WeaponSystem.can_zoom(_armed(&"railgun")), "a railgun")
+	check(not WeaponSystem.can_zoom(_armed(&"laser")), "not a laser")
+	check(not WeaponSystem.can_zoom(_dummy([], Vector3(20, 0, 0))), "nor no weapon")
+	var both := _dummy([[&"railgun", Vector3i(0, 1, 0), 0], [&"saw", Vector3i(1, 0, 0), 0]], Vector3(40, 0, 0))
+	check(not WeaponSystem.can_zoom(both), "not beside another weapon")
+	both.parts[2].alive = false
+	check(WeaponSystem.can_zoom(both), "until that one is gone")

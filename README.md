@@ -23,10 +23,14 @@ The game uses UDP port 24680, and 24681 to 24683 to find games.
 | Drive | W A S D |
 | Aim and fire | Mouse, left button |
 | Secondary weapons (rockets, mortar, mines, drum, blade, hammer, flipper) | Right button or E |
+| Zoom (when railguns are the only weapons left) | Hold right button or E |
 | Boost (needs thrusters) | Shift |
 | Flip upright | R |
 | Scores | Tab |
 | Show or hide the controls | H |
+
+With a railgun, a circle shows where the gun really points while it catches up with the crosshair. Green: a shot hits
+what the crosshair is on. White: a shot goes where the circle is. Red and crossed out: the gun cannot fire there.
 
 A robot is out when its core is destroyed, or when it has lost everything it can drive and attack with: then it explodes.
 
