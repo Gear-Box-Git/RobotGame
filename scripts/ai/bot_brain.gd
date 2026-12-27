@@ -24,6 +24,8 @@ const CLOSE_KINDS: Array[StringName] = [&"cone", &"arc"]
 const LOB_DISTANCE := 12.0
 const GRUDGE_SECONDS := 6.0
 const WEAPON_REFRESH := 0.25
+## Speed for a sharp turn next to a wall or an edge, m/s.
+const CORNER_SPEED := 5.0
 
 var robot: Robot
 var difficulty := Difficulty.NORMAL
@@ -84,11 +86,16 @@ var _size := 1.5
 var _gap := INF
 var _orbit := 1.0
 var _next_orbit := 0.0
-var _detour := 1.0
-var _detour_until := 0.0
 var _stuck_for := 0.0
+## Where it was when it last got anywhere, and when.
+var _anchor := Vector3.ZERO
+var _anchor_at := 0.0
+## Next corner on the way around something, zero while it can go straight.
+var _corner := Vector3.ZERO
 var _escape_until := 0.0
 var _escape := Vector3.ZERO
+## Throttle for escaping without turning, for a robot so wedged in that it cannot turn. 0 if not needed.
+var _shove := 0.0
 var _grinding := 0.0
 var _tipped_for := 0.0
 var _stuck_count := 0
@@ -133,6 +140,8 @@ func think(delta: float, robots: Array[Robot], arena: Arena) -> void:
 	_skill = SKILLS[clampi(difficulty, 0, SKILLS.size() - 1)]
 	_arena = arena
 	_robots = robots
+	if is_instance_valid(arena):
+		arena.routes.update()
 	if _time >= _next_refresh:
 		_next_refresh = _time + WEAPON_REFRESH
 		_inspect_parts()
@@ -348,6 +357,7 @@ func _plan() -> void:
 	var here := robot.core_position()
 	_face = Vector3.ZERO
 	_reverse_ok = false
+	_corner = Vector3.ZERO
 	var heading := _forward() * (-1.0 if _reversing else 1.0)
 	_speed_limit = _safe_speed(_free_distance(here, heading, _stopping(_top_speed) + _size, false))
 	_edge_push = Vector3.ZERO
@@ -371,11 +381,17 @@ func _plan() -> void:
 		want = _wish(here)
 	elif is_instance_valid(_arena):
 		# Nobody to fight: drift back to the middle.
-		var middle := _arena.global_position - here
+		var middle := _next_point(here, _arena.global_position) - here
 		middle.y = 0.0
 		want = middle.limit_length(1.0) if middle.length() > 6.0 else Vector3.ZERO
 	want += _spread_from_allies(here)
 	_move = _safest(here, want.limit_length(1.0))
+	if _corner != Vector3.ZERO and is_instance_valid(_arena):
+		# Slow enough to turn there, unless overshooting does not matter.
+		var way := _corner - here
+		way.y = 0.0
+		if _arena.routes.free_way(_corner, way, 5.0, 0.0) < 5.0:
+			_speed_limit = minf(_speed_limit, sqrt(CORNER_SPEED * CORNER_SPEED + _braking * 2.0 * way.length()))
 
 
 ## The direction and speed the fighting style asks for, before looking where it leads.
@@ -392,11 +408,8 @@ func _wish(here: Vector3) -> Vector3:
 		return _wish_charge(goal, here, toward, side, distance)
 	_grinding = 0.0
 	_fleeing = false
-	if not _sight and distance > 6.0:
-		if _time >= _detour_until:
-			_detour = -_detour if rng.randf() < 0.5 else _detour
-			_detour_until = _time + rng.randf_range(1.5, 2.5)
-		return (toward + side * _detour * 0.9).normalized()
+	if not _sight:
+		return _flat(_next_point(here, goal) - here)
 	var ideal := _preferred_range
 	if difficulty != Difficulty.EASY and robot.health_fraction() < 0.4 and robot.health_fraction() < target.health_fraction():
 		ideal *= 1.4
@@ -405,6 +418,12 @@ func _wish(here: Vector3) -> Vector3:
 	_reverse_ok = true
 	_face = toward
 	var off := (distance - ideal) / maxf(ideal * 0.35, 2.0)
+	if off > 1.0:
+		# Something may stand in the way that it can see over.
+		var next := _next_point(here, goal)
+		if next != goal:
+			_reverse_ok = false
+			return _flat(next - here)
 	if style == Style.CIRCLE:
 		# Turrets keep firing sideways and backwards, so it runs nose first: faster, and it can boost.
 		_reverse_ok = false
@@ -421,6 +440,10 @@ func _wish(here: Vector3) -> Vector3:
 
 
 func _wish_charge(goal: Vector3, here: Vector3, toward: Vector3, side: Vector3, distance: float) -> Vector3:
+	var next := _next_point(here, goal)
+	if next != goal:
+		_grinding = 0.0
+		return _flat(next - here)
 	var speed := maxf(robot.linear_velocity.length(), _top_speed * 0.5)
 	var meet: Vector3 = goal + _seen_vel * clampf(distance / maxf(speed, 1.0), 0.0, 1.2) * float(_skill.lead)
 	var way := _flat(meet - here)
@@ -431,11 +454,6 @@ func _wish_charge(goal: Vector3, here: Vector3, toward: Vector3, side: Vector3, 
 		var facing := _flat(-target.global_basis.z).dot(-toward)
 		if facing > 0.7:
 			way = (way + side * _orbit * 0.45).normalized()
-	if not _sight and distance > 5.0:
-		if _time >= _detour_until:
-			_detour = -_detour if rng.randf() < 0.5 else _detour
-			_detour_until = _time + rng.randf_range(1.5, 2.5)
-		way = (way + side * _detour * 0.9).normalized()
 	var flames := _guns.any(func(gun: Robot.PartState) -> bool: return gun.def.kind() in CLOSE_KINDS)
 	if flames and _contacts.is_empty() and distance < 4.0:
 		_face = toward
@@ -501,6 +519,15 @@ func _spread_from_allies(here: Vector3) -> Vector3:
 	return push
 
 
+## Where to drive now to end up at `goal`: `goal` itself, or a corner to go around first.
+func _next_point(here: Vector3, goal: Vector3) -> Vector3:
+	if not is_instance_valid(_arena):
+		return goal
+	var next := _arena.routes.next_point(here, goal, _size)
+	_corner = next if next != goal else Vector3.ZERO
+	return next
+
+
 ## Looks around and picks the way closest to `want` that does not end in a hole, hazard or wall.
 func _safest(here: Vector3, want: Vector3) -> Vector3:
 	var effort := want.length()
@@ -515,6 +542,12 @@ func _safest(here: Vector3, want: Vector3) -> Vector3:
 	var wall_look := look
 	if target != null and style == Style.CHARGE and _sight:
 		wall_look = minf(look, maxf(here.distance_to(_seen_pos) - 1.0, 0.5))
+	var push := _edge_push * 1.2
+	if _corner != Vector3.ZERO and _time >= _escape_until:
+		# The map keeps this way clear of edges, and what lies behind the corner does not matter.
+		push = _edge_push * 0.6
+		look = clampf(here.distance_to(_corner) + 0.5, near + 0.5, look)
+		wall_look = minf(wall_look, look)
 	var best := wish
 	var best_score := -INF
 	var best_danger := 0.0
@@ -524,10 +557,14 @@ func _safest(here: Vector3, want: Vector3) -> Vector3:
 		var dir := wish.rotated(Vector3.UP, angle)
 		var danger := 1.0 - clampf((_free_distance(here, dir, look, false) - near) / (look - near), 0.0, 1.0)
 		danger = maxf(danger, _wall_ahead(here, dir, wall_look) * 0.8)
+		if is_instance_valid(_arena):
+			# The rays above are thin, but the robot is not: a pole must not catch its side.
+			var reach := minf(wall_look, near + 1.0)
+			danger = maxf(danger, (1.0 - _arena.routes.free_way(here, dir, reach, _size) / reach) * 0.8)
 		# Sticking to the last choice avoids dithering in front of an obstacle.
 		var score := dir.dot(wish) + dir.dot(_last_way) * 0.4 - danger * 2.6
-		score += dir.dot(_edge_push) * 1.2
-		if i == 0 and danger < 0.05 and _edge_push.length() < 0.1:
+		score += dir.dot(push)
+		if i == 0 and danger < 0.05 and push.length() < 0.1:
 			score = INF
 		if score > best_score:
 			best_score = score
@@ -581,11 +618,17 @@ func _way_out(here: Vector3) -> Vector3:
 		if known != Vector3.ZERO:
 			_last_way = known
 			return known
+		var way := _flat(_arena.routes.way_out(here) - here)
+		if way != Vector3.ZERO:
+			_last_way = way
+			return way
 	var best := Vector3.ZERO
 	var best_score := INF
 	for i in DIRECTIONS:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / DIRECTIONS)
 		var score := _danger_at(here, dir, _size + 0.8) + _danger_at(here, dir, _size + 3.0) + _wall_ahead(here, dir, 4.0)
+		if is_instance_valid(_arena):
+			score += 1.0 - _arena.routes.free_way(here, dir, 4.0, 0.0) / 4.0
 		score += dir.dot(velocity) * 0.05 if sliding else 0.0
 		score -= absf(dir.dot(_forward())) * 0.25 + dir.dot(_last_way) * 0.2
 		if is_instance_valid(_arena):
@@ -636,25 +679,61 @@ func _wall_ahead(here: Vector3, dir: Vector3, look: float) -> float:
 
 func _start_escape(dir: Vector3, seconds: float) -> void:
 	_escape = dir
+	_shove = 0.0
 	_escape_until = _time + seconds
 	_stuck_for = 0.0
 
 
 func _check_stuck() -> void:
+	var here := robot.core_position()
 	var trying := _move.length() > 0.4 and _time >= _escape_until
+	# Pushing an enemy has its own rule.
+	if not trying or _gap < 0.6 or here.distance_to(_anchor) > 1.2:
+		_anchor = here
+		_anchor_at = _time
 	var speed := Vector2(robot.linear_velocity.x, robot.linear_velocity.z).length()
-	# Turning on the spot is not being stuck, and pushing an enemy has its own rule.
+	# Turning on the spot is not being stuck, unless it goes on and on.
 	if not trying or speed > 0.7 or _gap < 0.6 or absf(robot.angular_velocity.y) > 0.6:
 		_stuck_for = maxf(_stuck_for - PLAN_INTERVAL * 2.0, 0.0)
-		return
-	_stuck_for += PLAN_INTERVAL
-	if _stuck_for > 1.0:
+	else:
+		_stuck_for += PLAN_INTERVAL
+	if _stuck_for > 1.0 or _time - _anchor_at > 2.5:
 		_stuck_count = _stuck_count + 1 if _time - _last_stuck < 6.0 else 1
 		_last_stuck = _time
-		var back := _forward() * (1.0 if _reversing else -1.0)
-		_start_escape(back.rotated(Vector3.UP, rng.randf_range(-0.7, 0.7)), rng.randf_range(0.8, 1.4))
+		_anchor_at = _time
+		if is_instance_valid(_arena):
+			_arena.routes.report_snag(here + _move.normalized() * _size * 0.7)
+		_start_escape(_way_back(here), rng.randf_range(0.8, 1.4))
+		if _stuck_count >= 2:
+			_shove = _pick_shove(here)
 		_flip_orbit()
-		_detour = -_detour
+
+
+## Forwards or backwards in turn, but not out of safety into a hole.
+func _pick_shove(here: Vector3) -> float:
+	var way := 1.0 if _stuck_count % 2 == 1 else -1.0
+	var risky := func(side: float) -> bool: return _danger_at(here, _forward() * side, _size + 1.5) > 0.5
+	if not _in_danger and risky.call(way):
+		way = -way
+		if risky.call(way):
+			return 0.0
+	return way
+
+
+## Roughly backwards, but where there is room.
+func _way_back(here: Vector3) -> Vector3:
+	var back := _forward() * (1.0 if _reversing else -1.0)
+	var best := back
+	var best_score := -INF
+	for i in 5:
+		var dir := back.rotated(Vector3.UP, (i - 2) * 0.45 + rng.randf_range(-0.2, 0.2))
+		var score := rng.randf() * 0.5 - _wall_ahead(here, dir, 4.0) + dir.dot(back) * 0.5
+		if is_instance_valid(_arena):
+			score += _arena.routes.free_way(here, dir, 4.0, 0.0) / 4.0
+		if score > best_score:
+			best_score = score
+			best = dir
+	return best
 
 
 ## Tank steering toward _move; turns on the spot when it points well off.
@@ -662,6 +741,9 @@ func _drive() -> void:
 	var input := robot.input
 	var forward := _forward()
 	if forward == Vector3.ZERO:
+		return
+	if _shove != 0.0 and _time < _escape_until:
+		input.throttle = _shove
 		return
 	var effort := minf(_move.length(), 1.0)
 	var heading := _move
