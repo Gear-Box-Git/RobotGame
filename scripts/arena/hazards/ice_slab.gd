@@ -18,6 +18,7 @@ var _radius := 4.0
 static func create(at: Vector3, corners: PackedVector2Array, thickness: float, start: float, cycle: float, model_node: Node3D) -> IceSlab:
 	var slab := IceSlab.new()
 	slab.name = "IceSlab"
+	slab.is_floor = true
 	slab._rest = at
 	slab._radius = corners[0].length()
 	slab.position = at

@@ -12,6 +12,8 @@ var offset := 0.0
 ## Names for GameEvents.arena_event when the warning and the strike begin. Empty for silent.
 var warning_event: StringName
 var strike_event: StringName
+## Robots drive on it, so it belongs on the bots' map of the arena.
+var is_floor := false
 
 var _stage := Stage.IDLE
 var _time := 0.0

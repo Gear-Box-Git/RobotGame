@@ -30,6 +30,12 @@ var simulate := false
 var kill_height := -15.0
 var id: StringName
 var hazards: Array[ArenaHazard] = []
+## Bots find their way with this. Made when the first bot asks.
+var routes: RouteMap:
+	get:
+		if routes == null:
+			routes = RouteMap.new(self)
+		return routes
 
 
 ## [{id: StringName, name: String, description: String}]

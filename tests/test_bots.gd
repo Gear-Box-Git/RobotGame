@@ -189,6 +189,36 @@ func test_goes_around_marked_danger() -> void:
 	check(closest < 4.0, "came within %.1f m" % closest)
 
 
+func test_drives_around_a_pole_and_out_of_a_dead_end() -> void:
+	# A thin pole right in the way, then a pocket that opens away from the enemy.
+	for walls: Array in [[AABB(Vector3(-0.2, 0, -4.2), Vector3(0.4, 4, 0.4))],
+			[AABB(Vector3(-7, 0, -5), Vector3(14, 4, 1)), AABB(Vector3(-7, 0, -4), Vector3(1, 4, 9)), AABB(Vector3(6, 0, -4), Vector3(1, 4, 9))]]:
+		_platform(60)
+		for wall: AABB in walls:
+			_box(wall.get_center(), wall.size)
+		await physics_frames(2)
+		_arena.routes.finish()
+		for robot_name: String in ["Ripsaw", "Starter", "Bulwark"]:
+			var robot := _robot(_preset(robot_name), 1, Vector3(0, 0.4, 3))
+			var enemy := _robot(_preset("Bulwark"), 2, Vector3(0, 0.4, -24))
+			var brain := _brain(robot, BotBrain.Difficulty.NORMAL)
+			var nearest := INF
+			var arrived := false
+			for i in 900:
+				_step()
+				for wall: AABB in walls:
+					var flat := Vector3(robot.position.x, wall.get_center().y, robot.position.z)
+					nearest = minf(nearest, flat.distance_to(flat.clamp(wall.position, wall.end)))
+				arrived = arrived or (brain._sight and robot.position.distance_to(enemy.position) < maxf(brain._preferred_range * 1.4, 4.0))
+			check(arrived, "%s ended at %.1v behind %d walls" % [robot_name, robot.position, walls.size()])
+			check(nearest > 0.9, "%s came within %.1f m of one of %d walls" % [robot_name, nearest, walls.size()])
+			robot.free()
+			enemy.free()
+			_bodies.clear()
+			_brains.clear()
+		_arena.free()
+
+
 func test_holds_fire_out_of_range_and_behind_walls() -> void:
 	_platform(300)
 	var robot := _robot(_preset("Starter"), 1, Vector3(0, 0.4, 0))
