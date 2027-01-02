@@ -5,8 +5,9 @@ var _stage: MenuStage
 var _nav: VBoxContainer
 var _first: Button
 var _name_edit: LineEdit
-var _settings: Control
-var _settings_opener: Control
+## Open settings or licences.
+var _panel: Control
+var _panel_opener: Control
 var _notice: Control
 
 
@@ -36,8 +37,8 @@ func _gui_input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel"):
-		if _settings != null:
-			_close_settings()
+		if _panel != null:
+			_close_panel()
 		elif _notice != null:
 			_dismiss_notice()
 		else:
@@ -89,7 +90,7 @@ func _build_nav() -> void:
 	_entry("HOST LAN GAME", func() -> void: App.goto(&"lobby", {mode = "host"}))
 	_entry("JOIN GAME", func() -> void: App.goto(&"lobby", {mode = "join"}))
 	_entry("GARAGE", func() -> void: App.goto(&"builder"))
-	_entry("SETTINGS", _open_settings)
+	_entry("SETTINGS", func() -> void: _open_panel(SettingsPanel.new()))
 	_entry("QUIT", func() -> void: get_tree().quit())
 	var buttons := _nav.get_children()
 	(buttons[0] as Control).focus_neighbor_top = (buttons[-1] as Control).get_path()
@@ -98,10 +99,23 @@ func _build_nav() -> void:
 	bottom.custom_minimum_size.y = 90
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(bottom)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override(&"separation", 24)
+	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(footer)
 	var version := Label.new()
 	version.text = "Version %s" % ProjectSettings.get_setting("application/config/version", "")
 	version.theme_type_variation = &"Muted"
-	column.add_child(version)
+	footer.add_child(version)
+	var licences := LinkButton.new()
+	licences.name = "Licences"
+	licences.text = "Licences"
+	licences.focus_mode = Control.FOCUS_ALL
+	licences.add_theme_font_size_override(&"font_size", UiTheme.SIZE_SMALL)
+	licences.pressed.connect(func() -> void:
+		_save_name()
+		_open_panel(LicencesPanel.new()))
+	footer.add_child(licences)
 
 
 func _entry(text: String, action: Callable) -> Button:
@@ -208,24 +222,25 @@ func _save_name() -> void:
 		Settings.put("player_name", text)
 
 
-func _open_settings() -> void:
-	if _settings != null:
+## `panel` has a `closed` signal.
+func _open_panel(panel: Control) -> void:
+	if _panel != null:
+		panel.free()
 		return
-	_settings_opener = get_viewport().gui_get_focus_owner()
-	_settings = SettingsPanel.new()
-	(_settings as SettingsPanel).closed.connect(_close_settings)
-	_settings = _dialog(_settings)
+	_panel_opener = get_viewport().gui_get_focus_owner()
+	panel.connect(&"closed", _close_panel)
+	_panel = _dialog(panel)
 
 
-func _close_settings() -> void:
-	if _settings == null:
+func _close_panel() -> void:
+	if _panel == null:
 		return
 	_name_edit.text = Settings.value("player_name")
-	_settings.queue_free()
-	_settings = null
+	_panel.queue_free()
+	_panel = null
 	_block_background(false)
-	if is_instance_valid(_settings_opener):
-		_settings_opener.grab_focus()
+	if is_instance_valid(_panel_opener):
+		_panel_opener.grab_focus()
 	else:
 		_first.grab_focus()
 
