@@ -2,8 +2,11 @@ config_version=5
 
 [application]
 
-config/name="RobotGame"
-config/version="0.10.0"
+config/name="Last Bot Running"
+config/version="0.11.0"
+; Saves stay in the folder they had when the game was called RobotGame.
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/RobotGame"
 config/icon="res://icon.svg"
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")

@@ -174,7 +174,7 @@ func _build_invite_section() -> Control:
 		line.add_child(adapter)
 		line.add_child(_copy_button(entry.ip))
 		content.add_child(line)
-	content.add_child(LobbyKit.paragraph("If Windows asks, allow RobotGame through the firewall on private networks.", UiTheme.MUTED, 14))
+	content.add_child(LobbyKit.paragraph("If Windows asks, allow Last Bot Running through the firewall on private networks.", UiTheme.MUTED, 14))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL

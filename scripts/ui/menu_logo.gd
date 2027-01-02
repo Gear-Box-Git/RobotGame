@@ -13,8 +13,8 @@ func _init() -> void:
 func _draw() -> void:
 	draw_emblem(self, Rect2(0, 8, 96, 96))
 	var font := UiTheme.font(&"title")
-	draw_string(font, Vector2(112, 56), "ROBOT", HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, UiTheme.TEXT)
-	draw_string(font, Vector2(112, 110), "GAME", HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, UiTheme.ACCENT)
+	draw_string(font, Vector2(112, 56), "LAST BOT", HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, UiTheme.TEXT)
+	draw_string(font, Vector2(112, 110), "RUNNING", HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, UiTheme.ACCENT)
 	draw_string(UiTheme.font(&"display"), Vector2(2, 142), "BUILD IT.  DRIVE IT.  WRECK THEM.",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, UiTheme.SIZE_SMALL, UiTheme.MUTED)
 

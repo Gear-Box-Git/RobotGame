@@ -57,11 +57,11 @@ jobs:
       - run: |
           mkdir -p build
           godot --headless --path . --export-release Windows
-          test -s build/RobotGame.exe
+          test -s build/LastBotRunning.exe
       - uses: actions/upload-artifact@v7
         with:
-          name: RobotGame-windows
-          path: build/RobotGame.exe
+          name: LastBotRunning-windows
+          path: build/LastBotRunning.exe
           if-no-files-found: error
 
   start:
@@ -72,12 +72,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: RobotGame-windows
+          name: LastBotRunning-windows
       - name: Run the game for 300 frames
         shell: pwsh
         run: |
           $log = Join-Path $env:RUNNER_TEMP game.log
-          $game = Start-Process ./RobotGame.exe -PassThru -ArgumentList '--headless', '--log-file', $log, '--quit-after', '300'
+          $game = Start-Process ./LastBotRunning.exe -PassThru -ArgumentList '--headless', '--log-file', $log, '--quit-after', '300'
           $null = $game.Handle  # Without this the exit code is lost.
           if (-not $game.WaitForExit(120000)) { $game.Kill(); throw 'The game did not quit within two minutes.' }
           Get-Content $log
@@ -96,7 +96,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: RobotGame-windows
+          name: LastBotRunning-windows
           path: build
       - name: Publish this version unless it is already out
         env:
@@ -108,7 +108,7 @@ jobs:
             echo "Version $version is already released. Raise config/version in project.godot to release again." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          zip -j "RobotGame-$version-windows.zip" build/RobotGame.exe
-          gh release create "v$version" "RobotGame-$version-windows.zip" \
-            --target "$GITHUB_SHA" --title "RobotGame $version" --generate-notes \
-            --notes "Download RobotGame-$version-windows.zip, unzip it and start RobotGame.exe. All players need the same version."
+          zip -j "LastBotRunning-$version-windows.zip" build/LastBotRunning.exe
+          gh release create "v$version" "LastBotRunning-$version-windows.zip" \
+            --target "$GITHUB_SHA" --title "Last Bot Running $version" --generate-notes \
+            --notes "Download LastBotRunning-$version-windows.zip, unzip it and start LastBotRunning.exe. All players need the same version."
