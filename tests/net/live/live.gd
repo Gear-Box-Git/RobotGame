@@ -4,14 +4,17 @@ extends Node
 ##   live.tscn -- host|guest <id>   two machines started with the same id meet by room code
 
 const TIMEOUT := 100.0
+## The other machine may start much later, when GitHub has few to spare.
+const MEETING_TIMEOUT := 900.0
 
 var _failures := 0
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	get_tree().create_timer(TIMEOUT).timeout.connect(func() -> void:
-		_check(false, "gave up after %d s" % TIMEOUT)
+	var limit := TIMEOUT if args[0] == "services" else MEETING_TIMEOUT
+	get_tree().create_timer(limit).timeout.connect(func() -> void:
+		_check(false, "gave up after %d s" % limit)
 		_finish())
 	match args[0]:
 		"services":
