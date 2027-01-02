@@ -8,6 +8,9 @@ config/version="0.11.0"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/RobotGame"
 config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.03137255, 0.043137256, 0.06666667, 1)
+boot_splash/image="res://splash.png"
+boot_splash/minimum_display_time.template=1500
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
