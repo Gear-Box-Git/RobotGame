@@ -136,26 +136,19 @@ func test_menu_shows_robot_name_and_notice() -> void:
 	Settings.put("player_name", kept)
 
 
-func test_licences_open_from_the_menu() -> void:
-	App.args = {}
-	var menu: Control = (load(MENU) as PackedScene).instantiate()
-	add_child(menu)
+func test_settings_show_the_licences() -> void:
+	var panel := SettingsPanel.new()
+	add_child(panel)
 	await _frames()
-	var link := menu.find_child("Licences", true, false) as LinkButton
-	link.grab_focus()
-	link.pressed.emit()
+	var licences := panel.find_child("Licences", true, false) as LicencesText
+	check_eq(licences.text, "", "not built before it is shown")
+	panel.show_tab(licences.get_index())
 	await _frames()
-	var panel := menu.find_children("*", "LicencesPanel", true, false)[0] as LicencesPanel
-	var text := (panel.find_child("Licences", true, false) as RichTextLabel).text
 	for part: String in ["Juan Linietsky", "Permission is hereby granted", "The Open Sans Project Authors",
 			"SIL Open Font License 1.1", "FreeType", "Apache License"]:
-		check(text.contains(part), part)
+		check(licences.text.contains(part), part)
 	for component: Dictionary in Engine.get_copyright_info():
-		check(text.contains(component.name), component.name)
-	(panel.find_child("Done", true, false) as Button).pressed.emit()
-	await _frames()
-	check(menu.find_children("*", "LicencesPanel", true, false).is_empty(), "closed")
-	check_eq(get_viewport().gui_get_focus_owner(), link, "focus")
+		check(licences.text.contains(component.name), component.name)
 
 
 func test_hud_survives_missing_data() -> void:

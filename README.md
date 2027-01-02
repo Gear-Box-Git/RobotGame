@@ -35,7 +35,7 @@ what the crosshair is on. White: a shot goes where the circle is. Red and crosse
 
 A robot is out when its core is destroyed, or when it has lost everything it can drive and attack with: then it explodes.
 
-**Licences**, at the bottom of the menu, shows the licences of Godot, its Open Sans font and the libraries inside it.
+**Settings > Licences** shows the licences of Godot, its Open Sans font and the libraries inside it.
 
 ### Playing over the internet
 

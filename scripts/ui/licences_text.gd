@@ -1,59 +1,26 @@
-class_name LicencesPanel
-extends PanelContainer
+class_name LicencesText
+extends RichTextLabel
 ## Copyright notices and licences of Godot, its font and the libraries inside it, which must come
 ## with the game. The texts are read from the engine, so they match the version it is built with.
 
-signal closed
-
 const FONT := "Open Sans font"
-
-var _done: Button
 
 
 func _init() -> void:
-	theme_type_variation = &"Card"
-	custom_minimum_size = Vector2(900, 640)
-
-
-func _ready() -> void:
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 16)
-	add_child(column)
-	var title := Label.new()
-	title.text = "LICENCES"
-	title.theme_type_variation = &"Heading"
-	column.add_child(title)
-
-	var text := RichTextLabel.new()
-	text.name = "Licences"
-	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	text.focus_mode = Control.FOCUS_ALL
-	text.selection_enabled = true
+	focus_mode = Control.FOCUS_ALL
+	selection_enabled = true
 	# Plain text: the licences are full of square brackets.
-	text.bbcode_enabled = false
-	# Laying out this much text at once would freeze the menu for a moment.
-	text.threaded = true
-	text.text = licences()
-	column.add_child(text)
-
-	_done = Button.new()
-	_done.name = "Done"
-	_done.text = "DONE"
-	_done.theme_type_variation = &"PrimaryButton"
-	_done.custom_minimum_size.x = 160
-	_done.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_done.pressed.connect(close)
-	column.add_child(_done)
-	UiTheme.wire_sounds(self)
-	focus_first()
+	bbcode_enabled = false
+	# Laying out this much text at once would freeze the screen for a moment.
+	threaded = true
+	# Deferred, because a new tab is visible until its TabContainer has hidden it.
+	visibility_changed.connect(_fill, CONNECT_DEFERRED)
 
 
-func focus_first() -> void:
-	_done.grab_focus()
-
-
-func close() -> void:
-	closed.emit()
+## Waits until someone looks, so that opening the settings stays quick.
+func _fill() -> void:
+	if text == "" and is_visible_in_tree():
+		text = licences()
 
 
 static func licences() -> String:
