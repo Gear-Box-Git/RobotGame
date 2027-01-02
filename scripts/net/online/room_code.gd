@@ -22,6 +22,7 @@ var _crypto := Crypto.new()
 ## `code` must have gone through clean().
 func _init(code: String) -> void:
 	text = code
+	# The old name stays: changing it would hide rooms of older versions instead of reporting the version.
 	var secret := ("RobotGame room " + code).to_utf8_buffer()
 	for i in STRETCH:
 		var hashing := HashingContext.new()

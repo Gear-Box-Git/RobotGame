@@ -64,8 +64,8 @@ func _run(port: int) -> void:
 
 func _open(upnp: UPNP, port: int, public_port: int) -> bool:
 	# Some routers only know mappings without an end.
-	return (upnp.add_port_mapping(public_port, port, "RobotGame", "UDP", LEASE_SECONDS) == UPNP.UPNP_RESULT_SUCCESS
-		or upnp.add_port_mapping(public_port, port, "RobotGame", "UDP", 0) == UPNP.UPNP_RESULT_SUCCESS)
+	return (upnp.add_port_mapping(public_port, port, "Last Bot Running", "UDP", LEASE_SECONDS) == UPNP.UPNP_RESULT_SUCCESS
+		or upnp.add_port_mapping(public_port, port, "Last Bot Running", "UDP", 0) == UPNP.UPNP_RESULT_SUCCESS)
 
 
 func _keep_open(upnp: UPNP, port: int, public_port: int) -> void:

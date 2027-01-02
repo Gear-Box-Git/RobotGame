@@ -47,6 +47,7 @@ const MAX_LISTED_HOSTS := 32
 const MAX_REQUESTS_PER_SECOND := 30
 const ANNOUNCE_INTERVAL := 1.0
 const HOST_EXPIRY_MS := 4500
+## The game's first name, kept so that older versions are still recognised and told apart.
 const MAGIC := "RobotGameLAN "
 
 ## id -> {name: String, blueprint: Dictionary, ready: bool, team: int, bot: bool, difficulty: int, ping: int}
@@ -811,7 +812,7 @@ func _on_connection_failed() -> void:
 	if _online_guest != null:
 		return
 	_fail_join(("No answer from %s. Check the address, that the game is being hosted, and that "
-		+ "Windows Firewall allows RobotGame on the host's PC.") % _join_target)
+		+ "Windows Firewall allows Last Bot Running on the host's PC.") % _join_target)
 
 
 func _on_server_disconnected() -> void:

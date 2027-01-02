@@ -136,6 +136,21 @@ func test_menu_shows_robot_name_and_notice() -> void:
 	Settings.put("player_name", kept)
 
 
+func test_settings_show_the_licences() -> void:
+	var panel := SettingsPanel.new()
+	add_child(panel)
+	await _frames()
+	var licences := panel.find_child("Licences", true, false) as LicencesText
+	check_eq(licences.text, "", "not built before it is shown")
+	panel.show_tab(licences.get_index())
+	await _frames()
+	for part: String in ["Juan Linietsky", "Permission is hereby granted", "The Open Sans Project Authors",
+			"SIL Open Font License 1.1", "FreeType", "Apache License"]:
+		check(licences.text.contains(part), part)
+	for component: Dictionary in Engine.get_copyright_info():
+		check(licences.text.contains(component.name), component.name)
+
+
 func test_hud_survives_missing_data() -> void:
 	_start_hud()
 	for state: int in Match.State.values():

@@ -50,7 +50,7 @@ func _init() -> void:
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_rows)
 	list.add_child(scroll)
-	list.add_child(LobbyKit.paragraph("Nothing works? The first time, Windows asks whether RobotGame may use the network. "
+	list.add_child(LobbyKit.paragraph("Nothing works? The first time, Windows asks whether Last Bot Running may use the network. "
 		+ "Allow it on every PC. If you missed the question: Windows Security › Firewall › Allow an app."))
 	var games := LobbyKit.section("Games on your network", list)
 	games.size_flags_horizontal = Control.SIZE_EXPAND_FILL

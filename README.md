@@ -1,4 +1,4 @@
-# RobotGame
+# Last Bot Running
 
 Build a robot from parts, then drive it into the arena against friends, over the internet or on your network, or against bots.
 Made with [Godot 4.7](https://godotengine.org).
@@ -6,7 +6,7 @@ Made with [Godot 4.7](https://godotengine.org).
 ## Play
 
 Download the Windows zip from the [latest release](https://github.com/Gear-Box-Git/robotgame/releases/latest), unzip it and start
-`RobotGame.exe`. No install is needed.
+`LastBotRunning.exe`. No install is needed.
 
 * **Play vs Bots** starts a match on your own.
 * **Garage** is where you build. Click a part, click the robot. Q and E turn the part.
@@ -15,7 +15,7 @@ Download the Windows zip from the [latest release](https://github.com/Gear-Box-G
 
 All players need the same version of the game.
 
-The first time you host, Windows asks whether RobotGame may use the network. Allow it on private networks.
+The first time you host, Windows asks whether Last Bot Running may use the network. Allow it on private networks.
 If a game does not show up in the list, type the host's IP address, which the host's lobby shows.
 The game uses UDP port 24680, and 24681 to 24683 to find games.
 
@@ -34,6 +34,8 @@ With a railgun, a circle shows where the gun really points while it catches up w
 what the crosshair is on. White: a shot goes where the circle is. Red and crossed out: the gun cannot fire there.
 
 A robot is out when its core is destroyed, or when it has lost everything it can drive and attack with: then it explodes.
+
+**Settings > Licences** shows the licences of Godot, its Open Sans font and the libraries inside it.
 
 ### Playing over the internet
 
@@ -64,7 +66,7 @@ Open the folder in Godot 4.7.2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) exp
 * `godot --headless --fixed-fps 60 --path . res://tools/soak/soak.tscn` plays bot matches in every arena and reports stuck, spinning or escaped robots; `res://tools/soak/drive.tscn` drives every preset over every ramp.
 * `godot --headless --fixed-fps 60 --path . res://tools/soak/routes.tscn` sends bots across every arena and reports who does not get to the enemy.
 * `godot --headless --fixed-fps 60 --path . res://tools/hud/hud_cost.tscn` plays a bot match and prints what each piece of the HUD costs a frame.
-* `godot --headless --path . --export-release Windows` writes `build/RobotGame.exe`.
+* `godot --headless --path . --export-release Windows` writes `build/LastBotRunning.exe`.
 
 ### Release
 

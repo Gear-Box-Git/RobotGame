@@ -73,6 +73,10 @@ func _ready() -> void:
 
 	_build_controls(_page("Controls"))
 
+	var licences := LicencesText.new()
+	licences.name = "Licences"
+	_tabs.add_child(licences)
+
 	var footer := HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_END
 	column.add_child(footer)
